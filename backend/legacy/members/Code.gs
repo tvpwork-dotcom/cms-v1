@@ -648,9 +648,10 @@ function doPost(e) {
 /* ---------- ส่งต่อล็อกอินไป CMS-v1 (ค่าเริ่มต้น legacy = ทำงานเหมือนเดิมทุกอย่าง) ----------
  * Script Properties: CMS_MODE legacy | frozen | central (ฟังก์ชันด้านล่างตั้งให้), CMS_URL = URL /exec ของ CMS (เจ้าของใส่เอง) */
 var CMS_WEB = 'https://cms-v1.datamindsets.net/', CMS_LINK_TAB = 'CMS_LINK';
+var CMS_EXEC = 'https://script.google.com/macros/s/AKfycbyP-rOvNGORNplWKsaZxvxJO315iZZmKGcVoM4Yp-CLninEzX86a5AGq6FEBW-6L2BN/exec'; // ใช้เมื่อไม่ได้ใส่ CMS_URL
 function cmsMode_() { var m = props_().getProperty('CMS_MODE'); return m === 'central' || m === 'frozen' ? m : 'legacy'; }
 function cmsPost_(body) {
-  var url = props_().getProperty('CMS_URL');
+  var url = props_().getProperty('CMS_URL') || CMS_EXEC;
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url || '')) throw new Error('CMS_URL ไม่ถูกต้อง');
   var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: body, muteHttpExceptions: true });
   var out = JSON.parse(res.getContentText());
