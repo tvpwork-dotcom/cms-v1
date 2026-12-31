@@ -112,3 +112,20 @@ test('ใส่บรรทัดเชื่อมในเว็บเดิ�
   assert.ok(out.indexOf('Content-Security') < out.indexOf('connect.js') && out.indexOf('connect.js') < out.indexOf('a.js')); assert.match(out, /&quot;ก&quot;/); assert.equal(connect(out, 'x-1', 'ก'), out);
   assert.match(connect('<head><script src="a.js"></script>', 'x', 'ก'), /^<head>\n<script src="https:\/\/cms-v1/);
 });
+test('หมวดเว็บ: เพิ่ม เปลี่ยนชื่อ ย้ายเว็บแล้วลบ และเรียงลำดับ', () => {
+  const s = scenario(), t = s.start(), cat = (q) => s.admin(t, 'admin.webs.cats', q), names = (r) => r.cats.map((c) => c.name);
+  s.admin(t, 'admin.webs.add', { webs: [web('one'), web('two')], start: 'link' });
+  assert.deepEqual(boot(s, t).cats, []);
+  let r = cat({ do: 'add', name: 'หมวดว่าง', icon: 'star', color: 'red' });
+  assert.deepEqual(names(r), ['ตรวจสุขภาพ', 'การเงินและชดเชย', 'ทดสอบ', 'หมวดว่าง'], 'เก็บหมวดเดิมครบ และหมวดที่ยังไม่มีเว็บ');
+  assert.match(cat({ do: 'add', name: ' หมวดว่าง ' }).message, /อยู่แล้ว/); assert.match(cat({ do: 'add', name: '' }).message, /ชื่อหมวด/); assert.match(cat({ do: 'edit', was: 'ไม่มี', name: 'x' }).message, /ไม่พบหมวด/);
+  assert.match(cat({ do: 'edit', was: 'ทดสอบ', name: 'หมวดว่าง' }).message, /อยู่แล้ว/);
+  r = cat({ do: 'edit', was: 'ทดสอบ', name: 'ใหม่', icon: 'flag', color: 'teal' });
+  assert.deepEqual(r.sites.filter((x) => x.category === 'ใหม่').map((x) => x.id), ['one', 'two']); assert.deepEqual(r.cats[2], { name: 'ใหม่', icon: 'flag', color: 'teal' });
+  assert.match(cat({ do: 'delete', name: 'ใหม่' }).message, /ยังมีเว็บ/); assert.match(cat({ do: 'delete', name: 'ใหม่', to: 'ไม่มี' }).message, /ไม่พบหมวด/);
+  r = cat({ do: 'delete', name: 'ใหม่', to: 'หมวดว่าง' });
+  assert.equal(r.sites.filter((x) => x.category === 'หมวดว่าง').length, 2); assert.equal(names(r).includes('ใหม่'), false); assert.equal(r.sites.length, 6, 'เว็บไม่หาย');
+  assert.match(cat({ do: 'order', names: ['หมวดว่าง'] }).message, /โหลดใหม่/);
+  assert.deepEqual(names(cat({ do: 'order', names: ['หมวดว่าง', 'ตรวจสุขภาพ', 'การเงินและชดเชย'] })), ['หมวดว่าง', 'ตรวจสุขภาพ', 'การเงินและชดเชย']);
+  cat({ do: 'add', name: 'ชั่วคราว' }); assert.equal(names(cat({ do: 'delete', name: 'ชั่วคราว' })).length, 3);
+});

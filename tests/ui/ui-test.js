@@ -108,5 +108,13 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   await x.click('text="เพิ่มหลายเว็บ"'); await x.click('text=/ใส่ลิงก์เว็บอื่นที่ยังไม่มี 8 เว็บ/'); assert.ok(await x.isChecked('dialog.box [name=start][value=link]')); const commits = s.w.commits.length; await yes(x); await toast(x, /เพิ่ม 8 เว็บแล้ว/); assert.equal(s.w.commits.length, commits);
   await go(x, 'hub'); assert.match(await x.textContent('.app:has([href="https://ppfmhs1.datamindsets.net/"])'), /ลิงก์อย่างเดียว/); assert.ok(await wide(x) <= 0); ok('ลบเว็บที่ไม่ใช้ และใส่ลิงก์เว็บที่ยังไม่มีในคลิกเดียว');
   assert.deepEqual(errors, []);
+  // หมวดเว็บในที่เดียว
+  const c = await open({ width: 1440, height: 900 }); await signIn(c, s.OWNER, 'Zx876543'); await go(c, 'webs'); await c.click('[role=tab]:has-text("หมวด"), button:has-text("หมวด")'); await c.click('text="เพิ่มหมวด"'); await c.fill('dialog.box [name=cat]', 'งานวิจัย'); await yes(c); await toast(c, /เพิ่มหมวดแล้ว/);
+  const row = (n) => `.web[data-id="${n}"]`; assert.match(await c.textContent(row('งานวิจัย')), /ยังไม่มีเว็บ/);
+  await c.click(row('ตรวจสุขภาพ') + ' .btn:has-text("แก้ไข")'); await c.fill('dialog.box [name=cat]', 'คัดกรองสุขภาพ'); await yes(c); await toast(c, /บันทึกหมวดแล้ว/); assert.match(await c.textContent(row('คัดกรองสุขภาพ')), /แม่สะเรียง Version2/);
+  await c.focus(row('งานวิจัย') + ' .grip'); await c.keyboard.press('ArrowUp'); await toast(c, /บันทึกลำดับหมวดแล้ว/); await shot(c, 'desktop-cats');
+  await c.click(row('คัดกรองสุขภาพ') + ' .btn.red'); await c.selectOption('dialog.box [name=to]', 'งานวิจัย'); await shot(c, 'desktop-cat-delete'); await yes(c); await toast(c, /ย้ายเว็บและลบหมวดแล้ว/); assert.equal(await c.$(row('คัดกรองสุขภาพ')), null);
+  await go(c, 'hub'); assert.match(await c.textContent('.cat:has(.cat-head:has-text("งานวิจัย"))'), /แม่สะเรียง Version2/); await c.setViewportSize({ width: 390, height: 844 }); await go(c, 'webs'); await c.waitForTimeout(400); assert.ok(await wide(c) <= 0, 'ล้นจอ ' + await c.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => e.tagName + '.' + e.className + e.textContent.slice(0, 30)).join('|'))); await shot(c, 'mobile-cats');
+  assert.deepEqual(errors, []); ok('หมวดเว็บ: เพิ่ม เปลี่ยนชื่อ เรียง ย้ายเว็บแล้วลบ ในหน้าเดียว');
   await browser.close(); server.close(); console.log(`ผ่าน ${n} ข้อ`);
 })().catch((e) => { console.error(e); process.exit(1); });

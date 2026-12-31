@@ -28,7 +28,7 @@ export const tabsBar = (label, list, now, pick) => h('div', { class: 'tabs', rol
 export async function act(action, extra, done) {
   try {
     const r = await call(action, extra);
-    for (const k of ['users', 'policy', 'audit', 'sites', 'statuses', 'menu']) if (r[k] !== undefined) S.data[k] = r[k];
+    for (const k of ['users', 'policy', 'audit', 'sites', 'statuses', 'menu', 'cats']) if (r[k] !== undefined) S.data[k] = r[k];
     if (done) toast(done);
     return r;
   } catch (e) { toast(e.message, true); return null; }
@@ -129,8 +129,10 @@ export function users(fixed) {
       button('ส่งออก CSV', { kind: 'soft', ic: 'down', onclick: () => csv('users.csv', [['ชื่อ สกุล', 'อีเมล', 'ตำแหน่ง', 'หน่วยงาน', 'สถานะ', 'ระดับ', '2 ชั้น', 'เว็บที่ใช้ได้', 'ลงทะเบียนเมื่อ', 'เข้าใช้ล่าสุด']].concat(rows().map((u) => [full(u), u.email, u.position, u.org, (STATUS[u.status] || [u.status])[0], roleName(u.role), u.totp ? 'ตั้งแล้ว' : 'ยังไม่ตั้ง', u.sites.map(siteName).join(', '), thai(u.created_at), thai(u.last_login)]))) })), bulk, out)
   ];
 }
-/** จัดกลุ่มตามหมวด คงลำดับในทะเบียน */
-export function byCategory(list) { const m = new Map(); list.forEach((s) => m.set(s.category, [...(m.get(s.category) || []), s])); return [...m]; }
+/** หมวดทั้งหมด: ที่จัดไว้ในหน้าหมวด ตามด้วยหมวดที่มาจากเว็บแต่ยังไม่เคยจัด */
+export function allCats() { const list = [...(S.data.cats || [])]; S.data.sites.forEach((s) => { if (!list.some((c) => c.name === s.category)) list.push({ name: s.category }); }); return list; }
+/** จัดกลุ่มเว็บตามหมวด เรียงตามลำดับหมวด */
+export function byCategory(list) { return allCats().map((c) => [c.name, list.filter((s) => s.category === c.name)]).filter(([, l]) => l.length); }
 export const siteOptions = (list, now) => { const g = byCategory(list), opt = (s) => h('option', { value: s.id, selected: s.id === now }, s.name); return g.length > 1 ? g.map(([c, l]) => h('optgroup', { label: c }, l.map(opt))) : list.map(opt); };
 /** เลือกเว็บที่ใช้ได้: ค้นหา เลือกทั้งหมวด และรวมเว็บที่จะเพิ่มภายหลัง */
 function siteChecks(on, future, off) {
@@ -233,7 +235,7 @@ const EVENT = {
   register: ['ลงทะเบียน', 'user', 'blue', 'users'], approve: ['อนุมัติ', 'userOk', 'green', 'users'], disable: ['ปิดใช้งานบัญชี', 'ban', 'orange', 'users'], delete: ['ลบบัญชี', 'trash', 'red', 'users'], unlock: ['ปลดล็อก', 'unlock', 'teal', 'users'], reset2fa: ['รีเซ็ต 2 ชั้น', 'phone', 'violet', 'users'], temppass: ['ส่งรหัสชั่วคราว', 'mail', 'orange', 'users'], sites: ['ตั้งสิทธิ์เว็บ', 'globe', 'green', 'users'], totp_mode: ['ตั้ง 2 ชั้นรายคน', 'shield', 'violet', 'users'], role: ['เปลี่ยนระดับผู้ใช้', 'shield', 'pink', 'users'],
   create: ['เพิ่มผู้ใช้', 'userAdd', 'blue', 'users'], edit: ['แก้ไขข้อมูลผู้ใช้', 'pen', 'teal', 'users'], signout: ['ออกจากระบบทุกเครื่อง', 'out', 'orange', 'users'],
   site: ['แก้สถานะเว็บ', 'globe', 'teal', 'sites'],
-  web_add: ['เพิ่มเว็บ', 'plus', 'green', 'sites'], web_edit: ['แก้ข้อมูลเว็บ', 'pen', 'teal', 'sites'], web_archive: ['เก็บเว็บเข้าคลัง', 'box', 'orange', 'sites'], web_restore: ['นำเว็บกลับจากคลัง', 'undo', 'blue', 'sites'], web_delete: ['ลบเว็บจากทะเบียน', 'trash', 'red', 'sites'], web_order: ['เรียงลำดับเว็บ', 'grip', 'indigo', 'sites'],
+  web_add: ['เพิ่มเว็บ', 'plus', 'green', 'sites'], web_edit: ['แก้ข้อมูลเว็บ', 'pen', 'teal', 'sites'], web_archive: ['เก็บเว็บเข้าคลัง', 'box', 'orange', 'sites'], web_restore: ['นำเว็บกลับจากคลัง', 'undo', 'blue', 'sites'], web_delete: ['ลบเว็บจากทะเบียน', 'trash', 'red', 'sites'], web_order: ['เรียงลำดับเว็บ', 'grip', 'indigo', 'sites'], web_cat: ['จัดหมวดเว็บ', 'folder', 'violet', 'sites'],
   menu: ['แก้เมนู', 'menu', 'pink', 'system'],
   policy: ['แก้นโยบาย', 'lock', 'violet', 'system'], import: ['นำเข้าจากระบบเดิม', 'move', 'blue', 'system'], backup: ['สำรองข้อมูล', 'copy', 'teal', 'system'], golive: ['สลับมาใช้ CMS', 'play', 'green', 'system'], rollback: ['ย้อนกลับระบบเดิม', 'undo', 'red', 'system'], parallel: ['กลับโหมดคู่ขนาน', 'flask', 'orange', 'system']
 };

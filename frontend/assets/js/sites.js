@@ -1,6 +1,6 @@
 import { h, icon, tile, button, toast, confirmBox, thai, segment, toggle, lookPicker, grip, sortable } from './ui.js';
 import { config } from './api.js';
-import { S, can, act, card, chip, empty, form, tabsBar, redraw, siteOf, siteName, siteLook, liveSites, byCategory, siteOptions } from './pages.js';
+import { S, can, act, card, chip, empty, form, tabsBar, redraw, siteOf, siteName, siteLook, liveSites, byCategory, allCats, siteOptions } from './pages.js';
 
 /* ---------- เว็บไซต์ ---------- */
 const FIELDS = ['open', 'message', 'login_required', 'hidden_tabs', 'login_tabs'];
@@ -68,7 +68,8 @@ function siteFilters(draw, ...more) {
 }
 /* หมวด: ไอคอนและสีหัวหมวด ใช้ของเว็บแรกในหมวดเมื่อไม่รู้จัก */
 const CATS = { 'ตรวจสุขภาพ': ['heart', 'pink'], 'การเงินและชดเชย': ['money', 'orange'], 'บริการโรงพยาบาล': ['hospital', 'teal'], 'สุขภาพประชาชน': ['users', 'violet'], 'ส่งเสริมป้องกัน (PPF)': ['shield', 'green'] };
-const catHead = (name, list) => h('h2', { class: 'cat-head' }, tile(...(CATS[name] || siteLook(list[0]))), h('span', {}, name), h('b', {}, `${list.length} เว็บ`));
+const catLook = (name) => { const c = allCats().find((x) => x.name === name) || {}, first = S.data.sites.find((s) => s.category === name); return c.icon ? [c.icon, c.color] : CATS[name] || (first ? siteLook(first) : ['folder', 'blue']); };
+const catHead = (name, list) => h('h2', { class: 'cat-head' }, tile(...catLook(name)), h('span', {}, name), h('b', {}, `${list.length} เว็บ`));
 /** แถบสัดส่วนแท็บ สาธารณะ ต้อง log in ปิด */
 const LEVEL_BAR = [['public', 'สาธารณะ', 'green'], ['login', 'ต้อง log in', 'blue'], ['off', 'ปิด', 'orange']];
 function levelBar(s, st, legend = true) {
@@ -92,7 +93,7 @@ export function hub() {
   };
   const draw = () => { const list = liveSites().filter(match); box.replaceChildren(...(list.length ? byCategory(list).map(([c, l]) => h('section', { class: 'cat' }, catHead(c, l), h('div', { class: 'apps' }, l.map(tileCard)))) : [empty('search', 'ไม่พบเว็บตามเงื่อนไขนี้')])); };
   draw();
-  return [h('section', { class: 'card flat slim' }, siteFilters(draw, can('webs.manage') && h('a', { class: 'btn primary', href: '#/webs' }, icon('gear'), h('span', {}, 'เพิ่ม แก้ไข หรือลบลิงก์')))), S.data.status_error ? h('p', { class: 'alert' }, icon('warn'), h('span', {}, S.data.status_error)) : '', box];
+  return [h('section', { class: 'card flat slim' }, siteFilters(draw, can('webs.manage') && h('a', { class: 'btn primary', href: '#/webs', onclick: () => { S.webTab = 'live'; } }, icon('gear'), h('span', {}, 'เพิ่ม แก้ไข หรือลบลิงก์')), can('webs.manage') && h('a', { class: 'btn soft', href: '#/webs', onclick: () => { S.webTab = 'cats'; } }, icon('folder'), h('span', {}, 'จัดการหมวด')))), S.data.status_error ? h('p', { class: 'alert' }, icon('warn'), h('span', {}, S.data.status_error)) : '', box];
 }
 /** แถวปุ่มเปิดเว็บด่วนบนแดชบอร์ด */
 export const launcher = () => h('nav', { class: 'launch', 'aria-label': 'เปิดเว็บไซต์' }, liveSites().slice(0, 24).map((s) => h('a', { href: s.url, target: '_blank', rel: 'noopener', title: s.name }, tile(...siteLook(s)), h('span', {}, s.name))), h('a', { href: '#/hub' }, tile('grid', 'indigo'), h('span', {}, 'ดูทั้งหมด')));
@@ -195,6 +196,7 @@ export function tabs() {
 
 /* ---------- ทะเบียนเว็บ ---------- */
 export function webs() {
+  if (S.webTab === 'cats') return [websTabs(), catsPage()];
   const out = h('div'), edit = can('webs.manage'), archived = S.webTab === 'box';
   const users = (id) => S.data.users.filter((u) => u.status === 'ACTIVE' && u.sites.includes(id)).length;
   function draw() {
@@ -213,10 +215,41 @@ export function webs() {
     });
   }
   draw();
-  const n = S.data.sites.filter((s) => s.archived).length;
-  return [tabsBar('ทะเบียนเว็บ', [['live', 'ใช้งานอยู่', S.data.sites.length - n, 'globe'], ['box', 'คลัง', n, 'box']], S.webTab, (k) => { S.webTab = k; redraw(); }),
+  return [websTabs(),
     h('section', { class: 'card flat' }, siteFilters(draw, edit && [button('เพิ่มเว็บ', { kind: 'primary', ic: 'plus', onclick: () => webForm() }), button('เพิ่มหลายเว็บ', { kind: 'soft', ic: 'paste', onclick: manyWebs })]),
       edit && !archived && h('p', { class: 'note' }, 'ลากจุดหกจุดด้านซ้ายเพื่อสลับลำดับ ลำดับนี้ใช้ทุกหน้าใน CMS'), out)];
+}
+function websTabs() {
+  const n = S.data.sites.filter((s) => s.archived).length;
+  return tabsBar('ทะเบียนเว็บ', [['live', 'ใช้งานอยู่', S.data.sites.length - n, 'globe'], ['cats', 'หมวด', allCats().length, 'folder'], ['box', 'คลัง', n, 'box']], S.webTab, (k) => { S.webTab = k; redraw(); });
+}
+/** จัดการหมวดในที่เดียว: เพิ่ม เปลี่ยนชื่อ ไอคอน สี ลบ และลากสลับลำดับ */
+const inCat = (name) => S.data.sites.filter((s) => s.category === name);
+function catsPage() {
+  const edit = can('webs.manage'), rows = h('div', { class: 'webs', 'data-drop': 'cats' }, allCats().map((c) => {
+    const list = inCat(c.name), text = list.map((s) => s.name + (s.archived ? ' (ในคลัง)' : '')).join(', ');
+    return h('div', { class: 'web', 'data-id': c.name }, edit && grip(c.name), tile(...catLook(c.name)), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, text || 'ยังไม่มีเว็บในหมวดนี้')), chip(`${list.length} เว็บ`, list.length ? 'blue' : 'gray'),
+      edit && h('span', { class: 'row wrap' }, button('แก้ไข', { kind: 'soft', ic: 'pen', onclick: () => catForm(c) }), button('ลบ', { kind: 'soft red', ic: 'trash', onclick: () => catDelete(c) })));
+  }));
+  if (edit) sortable(rows, async () => { await act('admin.webs.cats', { do: 'order', names: [...rows.children].map((e) => e.dataset.id) }, 'บันทึกลำดับหมวดแล้ว'); redraw(); });
+  return h('section', { class: 'card flat' }, h('div', { class: 'filters' }, h('p', { class: 'note grow' }, 'ลำดับ ไอคอน และสีของหมวด ใช้ในศูนย์รวมเว็บและทุกหน้าที่แบ่งตามหมวด' + (edit ? ' ลากจุดหกจุดเพื่อสลับลำดับ' : '')), edit && button('เพิ่มหมวด', { kind: 'primary', ic: 'plus', onclick: () => catForm() })), rows);
+}
+function catForm(c) {
+  const name = h('input', { name: 'cat', value: c ? c.name : '', required: true, maxlength: '60', autocomplete: 'off' }), look = lookPicker(...(c ? catLook(c.name) : ['folder', 'blue'])), n = c ? inCat(c.name).length : 0;
+  const f = h('form', { onsubmit: (e) => e.preventDefault() }, field('ชื่อหมวด', name, n > 0 && `เปลี่ยนชื่อแล้ว เว็บทั้ง ${n} เว็บในหมวดนี้จะเปลี่ยนตาม`), h('div', { class: 'field' }, h('span', {}, 'สีและไอคอน'), look.node));
+  form(c ? `แก้ไขหมวด ${c.name}` : 'เพิ่มหมวด', c ? 'pen' : 'plus', 'green', f, 'บันทึก', async () => {
+    if (!f.reportValidity()) return false;
+    const r = await act('admin.webs.cats', { do: c ? 'edit' : 'add', was: c && c.name, name: name.value, ...look.value() }, c ? 'บันทึกหมวดแล้ว' : 'เพิ่มหมวดแล้ว');
+    if (r) { S.siteCat = ''; redraw(); } return r;
+  }, true);
+}
+async function catDelete(c) {
+  const list = inCat(c.name), done = (r) => { if (r) { S.siteCat = ''; redraw(); } return r; };
+  if (!list.length) return await confirmBox({ title: `ลบหมวด ${c.name}`, text: 'หมวดนี้ยังไม่มีเว็บ', yes: 'ลบหมวด', danger: true }) && done(await act('admin.webs.cats', { do: 'delete', name: c.name }, 'ลบหมวดแล้ว'));
+  const others = allCats().filter((x) => x.name !== c.name);
+  if (!others.length) return toast('เพิ่มหมวดอื่นก่อน แล้วจึงย้ายเว็บและลบหมวดนี้ได้', true);
+  const to = h('select', { name: 'to' }, others.map((x) => h('option', { value: x.name }, x.name)));
+  form(`ลบหมวด ${c.name}`, 'trash', 'red', h('div', {}, h('p', {}, `มี ${list.length} เว็บในหมวดนี้ ตัวเว็บไม่ถูกลบ แค่ย้ายไปหมวดที่เลือก`), h('ul', { class: 'lines' }, list.map((s) => h('li', {}, s.name))), field('ย้ายเว็บไปหมวด', to)), 'ย้ายเว็บและลบหมวด', async () => done(await act('admin.webs.cats', { do: 'delete', name: c.name, to: to.value }, 'ย้ายเว็บและลบหมวดแล้ว')));
 }
 async function webState(s, what) {
   const t = { archive: ['เก็บเข้าคลัง', 'เว็บจะหายจากหน้าจัดการและล็อกอินไม่ได้ ค่าและสิทธิ์ยังอยู่ นำกลับมาได้ หน้าเว็บที่เผยแพร่แล้วไม่ถูกปิด', 'เก็บเข้าคลังแล้ว'], restore: ['นำกลับมาใช้', 'ผู้ที่เคยมีสิทธิ์จะเข้าได้เหมือนเดิม', 'นำกลับมาแล้ว'], delete: ['ลบออกจากระบบ', 'ลิงก์ รายการแท็บ และสิทธิ์ของทุกคนในเว็บนี้จะถูกลบ เรียกคืนไม่ได้ ต้องเพิ่มใหม่ ตัวเว็บจริงไม่ถูกลบและยังเปิดได้ตามเดิม ถ้าอาจใช้อีกให้เลือก "เก็บเข้าคลัง"', 'ลบออกจากระบบแล้ว'] }[what];
@@ -224,7 +257,7 @@ async function webState(s, what) {
   if (await act('admin.webs.state', { ids: [s.id], do: what }, t[2])) { delete S.draft[s.id]; redraw(); }
 }
 const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', { class: 'under' }, hint));
-const catList = () => h('datalist', { id: 'cats' }, byCategory(S.data.sites).map(([c]) => h('option', { value: c })));
+const catList = () => h('datalist', { id: 'cats' }, allCats().map((c) => h('option', { value: c.name })));
 const START = [['login', 'บังคับล็อกอิน', 'blue'], ['open', 'เปิดสาธารณะ', 'green'], ['link', 'ลิงก์อย่างเดียว', 'violet']];
 /** เว็บเดิมที่มีหลังบ้านของตัวเอง ใส่ให้พร้อมเพิ่มในครั้งเดียว */
 const OLD_WEBS = [['waittime', 'ระยะเวลารอคอย OPD-ER แม่สะเรียง', 'https://mrh-svc1.datamindsets.net/', 'บริการโรงพยาบาล', 'clock', 'teal'], ['health-status', 'สถานะสุขภาพ อำเภอแม่สะเรียง', 'https://health-status.datamindsets.net/', 'สุขภาพประชาชน', 'chart', 'violet'], ['person-hdc', 'ประชากรกลุ่มเป้าหมาย ฐาน HDC', 'https://person-hdc-mhs1.datamindsets.net/', 'สุขภาพประชาชน', 'users', 'indigo'], ['ipuc', 'ผลงานผู้ป่วยใน สิทธิ UC', 'https://tvpwork-dotcom.github.io/ipuc-dashboard/', 'การเงินและชดเชย', 'steth', 'pink']];

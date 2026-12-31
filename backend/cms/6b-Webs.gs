@@ -180,3 +180,51 @@ function webState_(q, me) {
     return webReply_(me, extra);
   });
 }
+
+/* ---------- หมวดเว็บ ----------
+ * ชื่อหมวดอยู่ในช่อง category ของแต่ละเว็บ ส่วนลำดับ ไอคอน สี และหมวดที่ยังไม่มีเว็บ เก็บเป็น JSON ใน CONFIG */
+function readCats_() { var v = readConfig_('web_cats'); return v ? JSON.parse(v) : []; }
+/** หมวดทั้งหมด = ที่บันทึกไว้ ตามด้วยหมวดที่มาจากเว็บแต่ยังไม่เคยจัด */
+function allCats_(rows) {
+  var list = readCats_(), have = {};
+  list.forEach(function (c) { have['c:' + c.name] = true; });
+  rows.forEach(function (r) { if (r.category && !have['c:' + r.category]) { have['c:' + r.category] = true; list.push({ name: r.category }); } });
+  return list;
+}
+/** do: add | edit (was = ชื่อเดิม) | delete (to = หมวดที่ย้ายเว็บไป) | order (names ครบทุกหมวด) */
+function webCats_(q, me) {
+  var what = String(q.do), key = function (v) { return text_(v).toLowerCase(); };
+  if (['add', 'edit', 'delete', 'order'].indexOf(what) < 0) throw new UserError_('คำสั่งไม่ถูกต้อง');
+  return locked_(function () {
+    loadSites_(true);
+    var rows = webRows_(), cats = allCats_(rows), moved = 0, detail = '';
+    var find = function (v) { var c = cats.filter(function (x) { return x.name === String(v); })[0]; if (!c) throw new UserError_('ไม่พบหมวดนี้ กรุณากดโหลดใหม่ก่อน'); return c; };
+    var move = function (from, to) { rows.forEach(function (r) { if (r.category === from) { r.category = to; r.updated_at = stamp_(); moved++; } }); };
+    if (what === 'add' || what === 'edit') {
+      var old = what === 'edit' ? find(q.was) : null, name = webText_(q.name, 'ชื่อหมวด', 60);
+      if (cats.some(function (c) { return c !== old && key(c.name) === key(name); })) throw new UserError_('มีหมวดชื่อนี้อยู่แล้ว');
+      if (!old && cats.length >= 100) throw new UserError_('มีหมวดได้ไม่เกิน 100 หมวด');
+      var c = old || {}, was = c.name;
+      c.name = name; c.icon = /^[a-zA-Z]{1,20}$/.test(q.icon || '') ? q.icon : 'folder'; c.color = SITE_COLORS.indexOf(q.color) >= 0 ? q.color : 'blue';
+      if (!old) cats.push(c); else if (was !== name) move(was, name);
+      detail = old ? (was === name ? 'แก้ไอคอนหรือสี: ' + name : 'เปลี่ยนชื่อ ' + was + ' เป็น ' + name) : 'เพิ่ม ' + name;
+    } else if (what === 'delete') {
+      var gone = find(q.name);
+      if (rows.some(function (r) { return r.category === gone.name; })) {
+        if (!q.to || q.to === gone.name) throw new UserError_('หมวดนี้ยังมีเว็บอยู่ เลือกหมวดที่จะย้ายเว็บไปก่อน');
+        move(gone.name, find(q.to).name);
+      }
+      cats = cats.filter(function (x) { return x !== gone; });
+      detail = 'ลบ ' + gone.name + (moved ? ' ย้าย ' + moved + ' เว็บไป ' + q.to : '');
+    } else {
+      var names = [].concat(q.names || []).map(String);
+      if (names.length !== cats.length || names.some(function (n, i) { return names.indexOf(n) !== i; })) throw new UserError_('รายการหมวดเปลี่ยนไปแล้ว กรุณากดโหลดใหม่ก่อน');
+      cats = names.map(find);
+      detail = 'เรียงลำดับหมวด';
+    }
+    if (moved) saveWebs_(rows);
+    writeConfig_('web_cats', JSON.stringify(cats));
+    audit_(me.email, 'web_cat', '', '', detail);
+    return ok_({ cats: readCats_(), sites: siteList_(), audit: auditFor_(me) });
+  });
+}

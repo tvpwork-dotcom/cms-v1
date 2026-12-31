@@ -43,7 +43,7 @@ var ADMIN_ACTIONS = {
     var seeUsers = can_(me, 'users.view'), seeSites = can_(me, 'sites.view');
     if (seeSites) try { statuses = readStatuses_(); } catch (e) { error = 'อ่านสถานะเว็บจาก GitHub ไม่ได้'; console.error(e.message); }
     return ok_({ me: publicUser_(me, false), mode: mode_(), version: CMS_VERSION, users: seeUsers ? users_() : [], sites: siteList_(), statuses: statuses, status_error: error,
-      policy: policy_(), audit: auditFor_(me), menu: readMenu_(), site_domains: setting_('SITE_DOMAINS'), perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
+      policy: policy_(), audit: auditFor_(me), menu: readMenu_(), cats: readCats_(), site_domains: setting_('SITE_DOMAINS'), perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
   } },
   'admin.users.action': { can: 'users.manage', run: function (q, me) {
     var run = USER_ACTIONS[has_(USER_ACTIONS, String(q.do)) ? q.do : ''];
@@ -157,6 +157,7 @@ var ADMIN_ACTIONS = {
   'admin.webs.edit': { can: 'webs.manage', run: function (q, me) { return editWeb_(q, me); } },
   'admin.webs.state': { can: 'webs.manage', run: function (q, me) { return webState_(q, me); } },
   'admin.webs.order': { can: 'webs.manage', run: function (q, me) { return orderWebs_(q, me); } },
+  'admin.webs.cats': { can: 'webs.manage', run: function (q, me) { return webCats_(q, me); } },
   'admin.webs.init': { can: 'webs.manage', run: function (q, me) {
     var ids = [].concat(q.ids || []).map(String);
     if (!ids.length || ids.some(function (k) { return !has_(SITES, k) || SITES[k].locked || SITES[k].archived; })) throw new UserError_('ไม่พบเว็บนี้');
