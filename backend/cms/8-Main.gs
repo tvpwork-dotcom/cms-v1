@@ -1,0 +1,29 @@
+/* ---------- จุดรับคำขอ ---------- */
+/* ระหว่างหยุดรับการแก้ไข ใช้ได้เฉพาะคำสั่งเหล่านี้ */
+var FROZEN_OK = ['ping', 'whoami', 'logout', 'admin.boot'];
+
+function doGet() {
+  return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">หลังบ้านกลาง CMS-v1 เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
+}
+function handle_(q, size) {
+  var name = String(q.action), admin = has_(ADMIN_ACTIONS, name) ? ADMIN_ACTIONS[name] : null;
+  if (!admin && (!has_(ACTIONS, name) || size > 4000)) throw new Error('bad action');
+  if (mode_() === 'frozen' && FROZEN_OK.indexOf(name) < 0) return no_(MSG.frozen);
+  if (!admin) return ACTIONS[name](q);
+  var me = staff_(q.session);
+  if (!me) return no_(MSG.session, { auth: false });
+  if (admin.can && !can_(me, admin.can)) return no_('บทบาทของคุณไม่มีสิทธิ์ทำรายการนี้');
+  return admin.run(q, me);
+}
+function doPost(e) {
+  var out;
+  try {
+    var body = e && e.postData && e.postData.contents;
+    if (!body || body.length > 60000) throw new Error('bad request');
+    out = handle_(JSON.parse(body), body.length);
+  } catch (err) {
+    if (!(err && err.user)) console.error(err && err.message);
+    out = no_(err && err.user ? err.message : MSG.error);
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}

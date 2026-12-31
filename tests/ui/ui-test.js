@@ -1,0 +1,78 @@
+// ทดสอบหน้าเว็บด้วยเบราว์เซอร์จริงบนหลังบ้านจำลอง
+const assert = require('node:assert'), path = require('path'), fs = require('fs');
+const { chromium } = require('playwright-core');
+const serve = require('./server.js');
+const SHOTS = path.join(__dirname, '../../design/screenshots');
+const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const { s, server, url, code } = await serve();
+  const browser = await chromium.launch({ executablePath: exe });
+  const errors = []; let n = 0;
+  const ok = (name) => console.log(`ok ${++n} - ${name}`);
+  const open = async (size) => { const p = await (await browser.newContext({ viewport: size, locale: 'th-TH' })).newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
+  const signIn = async (p, email = s.OWNER, password = s.PW) => {
+    await p.goto(url); await p.fill('[name=email]', email); await p.fill('[name=password]', password); await p.click('button[type=submit]');
+    await p.waitForSelector('[name=code]'); await p.fill('[name=code]', code(email)); await p.click('button[type=submit]'); await p.waitForSelector('.top');
+  };
+  const go = async (p, r) => { await p.evaluate((x) => { location.hash = '#/' + x; }, r); await p.waitForFunction((x) => document.querySelector(`nav a[href="#/${x}"][aria-current]`), r); };
+  const shot = async (p, name) => { await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(260); // รอแอนิเมชันจบ
+    await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+  const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const yes = (p) => p.click('dialog.box .row.end button:last-child');
+  const toast = (p, re) => p.waitForFunction((x) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(x).test(t.textContent)), re.source);
+
+  const p = await open({ width: 1440, height: 900 });
+  await p.goto(url); await shot(p, 'desktop-login');
+  await p.fill('[name=email]', s.OWNER); await p.fill('[name=password]', 'Wrong123456'); await p.click('button[type=submit]');
+  await p.waitForFunction(() => /ไม่ถูกต้อง/.test(document.querySelector('.msg').textContent)); ok('รหัสผิดแจ้งข้อความ ไม่เข้าระบบ');
+  await signIn(p); ok('เข้าสู่ระบบด้วยบัญชีเดิมและรหัส 2 ชั้น');
+  const groups = await p.$$eval('.nav-group h2', (x) => x.map((e) => e.textContent));
+  assert.deepEqual(groups, ['ภาพรวม', 'ผู้ใช้และสิทธิ์', 'เว็บไซต์', 'นำเข้าข้อมูล', 'ประวัติ', 'ตั้งค่า']); ok('เมนูซ้ายแบ่งหมวดครบ');
+  const ROUTES = ['overview', 'users', 'pending', 'staff', 'sites', 'tabs', 'audit', 'security', 'migrate', 'account'];
+  for (const r of ROUTES) { await go(p, r); assert.ok(await wide(p) <= 0, r + ' ล้นจอ'); await shot(p, 'desktop-' + r); }
+  ok('ทุกหน้าเปิดได้และไม่ล้นจอ 1440');
+  await go(p, 'overview'); await p.click('.fold'); await p.waitForTimeout(300); await shot(p, 'desktop-overview-compact'); await p.click('.fold');
+  assert.ok(await p.evaluate(() => { const n = document.querySelector('.side nav'); return n.scrollHeight <= n.clientHeight; })); ok('เมนูแสดงครบโดยไม่ต้องเลื่อนที่จอสูง 900');
+  await p.click('.people .good'); await yes(p); await toast(p, /อนุมัติแล้ว/);
+  assert.equal(s.user(s.cms, 'somchai@example.com').status, 'ACTIVE'); ok('อนุมัติจากหน้าภาพรวม');
+  await go(p, 'users'); await p.fill('[type=search]', 'มาลี'); assert.equal(await p.$$eval('tbody tr', (x) => x.length), 1); await p.click('tbody .name');
+  await p.waitForSelector('.drawer'); await shot(p, 'desktop-user-drawer');
+  await p.uncheck('.drawer [value=v1]'); await p.uncheck('.drawer [value=statement]'); await p.click('.drawer .body > .btn.primary'); await toast(p, /บันทึกสิทธิ์เว็บแล้ว/);
+  assert.equal(s.user(s.cms, 'malee@example.com').sites, 'province,v2'); await p.click('.drawer .close'); ok('ค้นหาและตั้งสิทธิ์เว็บรายคน');
+  await p.fill('[type=search]', ''); await p.click('.filters .btn.primary'); await p.waitForSelector('dialog.box form');
+  for (const [k, v] of Object.entries({ email: 'natee@example.com', first: 'นที', last: 'ใหม่', position: 'นักวิชาการ', org: 'รพ.สต.ตัวอย่าง 3' })) await p.fill(`dialog.box [name=${k}]`, v);
+  await p.check('dialog.box [value=v2]'); await shot(p, 'desktop-user-add'); await yes(p); await toast(p, /เพิ่มผู้ใช้แล้ว/); assert.equal(s.user(s.cms, 'natee@example.com').sites, 'v2'); ok('เพิ่มผู้ใช้ใหม่');
+  await p.selectOption('[aria-label="กรองตามระดับ"]', 'owner'); assert.equal(await p.$$eval('tbody tr', (x) => x.length), 1); await p.selectOption('[aria-label="กรองตามระดับ"]', 'all'); ok('กรองตามระดับผู้ใช้');
+  await p.check('[aria-label="เลือก มาลี ทดสอบ"]'); await p.check('[aria-label="เลือก อรทัย ตัวอย่าง"]'); await p.click('.bulk .btn.primary'); await p.uncheck('dialog.box [value=v1]'); await yes(p);
+  await p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(s.user(s.cms, 'orathai@example.com').sites, 'province,v2,statement'); ok('ตั้งสิทธิ์เว็บหลายคนพร้อมกัน');
+  const live = s.w.github[s.LIVE + 'site-status-maesariang-v2.json'];
+  await go(p, 'tabs'); await p.click('.tabs button:nth-child(2)'); await p.check('[name="v2:monitor"][value=login]', { force: true }); assert.ok(await p.$('.tabrow.changed')); await shot(p, 'desktop-tabs-edited');
+  await p.click('.savebar .primary'); await yes(p); await toast(p, /ไฟล์ทดลอง/);
+  assert.deepEqual(s.status('site-status-maesariang-v2.json', true).login_tabs, ['monitor']); assert.equal(s.w.github[s.LIVE + 'site-status-maesariang-v2.json'], live); ok('ตั้งสิทธิ์แท็บลงไฟล์ทดลอง ไฟล์จริงไม่เปลี่ยน');
+  await go(p, 'sites'); assert.equal(await p.$$eval('.locked input, .locked button', (x) => x.length), 0); ok('แม่สะเรียง Version1 แก้ไม่ได้');
+  await go(p, 'migrate'); await p.click('.cards2 .btn.primary'); await p.waitForSelector('.report'); ok('เทียบข้อมูลกับระบบเดิม');
+  const bad = 'x@example.com';
+  s.reg([bad, '<img src=x onerror=alert(1)>', 'ข', 'ค', 'ง'], s.cms.call); await p.click('[aria-label="โหลดใหม่"]'); await toast(p, /โหลดข้อมูลล่าสุด/); await go(p, 'pending');
+  assert.equal(await p.$('main img'), null); assert.match(await p.textContent('tbody'), /<img src=x/); ok('ชื่อที่มี HTML แสดงเป็นข้อความ');
+  await p.click('.fold'); assert.ok(await p.evaluate(() => document.querySelector('.side').getBoundingClientRect().width < 270)); await p.click('.fold');
+  s.admin(s.login(s.cms, s.OWNER, 'cms').session, 'admin.users.action', { emails: bad, do: 'delete' });
+  s.w.clock += 9 * 3600000; await p.click('[aria-label="โหลดใหม่"]'); await p.waitForSelector('.login-card'); ok('หมดเวลาแล้วกลับหน้าเข้าสู่ระบบ');
+
+  // ผู้ดูแลใหม่ที่ถูกรีเซ็ต 2 ชั้น ต้องสแกน QR ก่อนเข้า
+  const own = s.login(s.cms, s.OWNER, 'cms').session, W = 'wichai@example.com';
+  s.admin(own, 'admin.users.role', { email: W, role: 'auditor' }); s.admin(own, 'admin.users.action', { emails: W, do: 'reset2fa' });
+  const q = await open({ width: 390, height: 844 });
+  await q.goto(url); await shot(q, 'mobile-login'); await q.fill('[name=email]', W); await q.fill('[name=password]', s.PW); await q.click('button[type=submit]'); await q.waitForSelector('.qr img');
+  s.secrets[W] = (await q.textContent('.qr code')).replace(/ /g, ''); await q.fill('[name=code]', code(W)); await q.click('button[type=submit]'); await q.waitForSelector('.top'); ok('ผู้ดูแลที่ยังไม่ตั้ง 2 ชั้นถูกบังคับให้ตั้งก่อน');
+  await go(q, 'users'); assert.equal(await q.$('tbody input'), null); await go(q, 'sites'); assert.equal(await q.$('.savebar'), null); ok('ผู้ตรวจสอบเห็นอย่างเดียว ไม่มีปุ่มแก้');
+  const m = await open({ width: 390, height: 844 }); await signIn(m);
+  for (const r of ROUTES) { await go(m, r); assert.ok(await wide(m) <= 0, r + ' ล้นจอมือถือ'); if (['overview', 'users', 'tabs', 'sites', 'staff'].includes(r)) await shot(m, 'mobile-' + r); }
+  await m.click('.menu'); await m.waitForTimeout(300); await shot(m, 'mobile-menu'); ok('มือถือ 390 ไม่ล้นจอ และเมนูเปิดได้');
+  assert.deepEqual(errors, []); ok('ไม่มีข้อผิดพลาดในคอนโซล');
+  s.admin(own, 'admin.users.role', { email: W, role: 'site_admin' });
+  const a = await open({ width: 1440, height: 900 }); await signIn(a, W);
+  assert.equal(await a.$('nav a[href="#/users"]'), null); assert.doesNotMatch(await a.textContent('body'), /malee@/); await go(a, 'sites'); assert.ok(await a.$('.savebar')); await a.evaluate(() => { location.hash = '#/users'; }); await a.waitForSelector('nav a[href="#/overview"][aria-current]');
+  assert.deepEqual(errors, []); ok('ผู้ดูแลเว็บเห็นเฉพาะเมนูเว็บ เปิดหน้าผู้ใช้ตรงๆ ไม่ได้');
+  await browser.close(); server.close(); console.log(`ผ่าน ${n} ข้อ`);
+})().catch((e) => { console.error(e); process.exit(1); });

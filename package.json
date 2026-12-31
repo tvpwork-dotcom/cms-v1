@@ -1,0 +1,17 @@
+{
+  "name": "cms-v1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ระบบหลังบ้านกลาง (CMS) เว็บ Dashboard สุขภาพ",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:ui": "node tests/ui/ui-test.js",
+    "demo": "node tests/ui/server.js",
+    "build": "node tools/build-gas.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/noto-sans-thai": "^6.0.1",
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "playwright-core": "^1.66.1"
+  }
+}
