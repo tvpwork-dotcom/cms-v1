@@ -1,31 +1,34 @@
 import { h, icon, tile, button, toast, confirmBox, thai, csv, segment, toggle } from './ui.js';
 import { call, config, token } from './api.js';
 import { newPassword } from './login.js';
+import { siteChips } from './sites.js';
 
 /* ---------- ค่ากลาง ---------- */
-export const S = { data: null, sel: new Set(), q: '', site: '', filter: 'all', level: 'all', auditTab: 'all', auditQ: '', tabSite: 'province', draft: {}, report: null };
+export const S = { data: null, sel: new Set(), q: '', site: '', filter: 'all', level: 'all', auditTab: 'all', auditQ: '', tabSite: '', draft: {}, report: null, menuDraft: null, siteQ: '', siteCat: '', siteFilter: 'all', siteSel: new Set(), siteMax: 30, webTab: 'live' };
 /* ระดับผู้ใช้และสิทธิ์มาจากเซิร์ฟเวอร์ที่เดียว หน้าเว็บใช้เพื่อซ่อนปุ่มเท่านั้น เซิร์ฟเวอร์ตรวจซ้ำทุกคำสั่ง */
 const LOOK = { owner: ['crown', 'pink'], admin: ['shield', 'violet'], user_admin: ['users', 'blue'], site_admin: ['globe', 'green'], auditor: ['eye', 'teal'], '': ['user', 'gray'] };
 const roleName = (r) => (S.data.levels[r] || { name: 'สมาชิก' }).name;
 const roleChip = (r) => chip(roleName(r), LOOK[r][1], LOOK[r][0]);
 const STATUS = { ACTIVE: ['ใช้งานได้', 'green'], PENDING: ['รออนุมัติ', 'orange'], DISABLED: ['ปิดใช้งาน', 'gray'] };
 const MODES = [['', 'ตามค่ารวม', 'blue'], ['on', 'บังคับ', 'green'], ['off', 'ไม่ต้องใช้', 'orange']];
-const SITE_LOOK = { province: ['map', 'blue'], v2: ['hospital', 'green'], statement: ['money', 'orange'], v1: ['pause', 'gray'] };
 export const can = (perm) => S.data.levels[S.data.me.role].can.includes(perm);
-const chip = (text, color, ic) => h('span', { class: 'chip c-' + color }, ic && icon(ic), text);
+export const chip = (text, color, ic) => h('span', { class: 'chip c-' + color }, ic && icon(ic), text);
 const full = (u) => (u.first + ' ' + u.last).trim();
-const siteName = (id) => (S.data.sites.find((s) => s.id === id) || {}).name || (id === 'cms' ? 'หลังบ้าน CMS' : id);
-let redraw = () => {};
+export const siteOf = (id) => S.data.sites.find((s) => s.id === id);
+export const siteLook = (s) => (s ? [s.locked ? 'pause' : s.icon, s.locked || s.archived ? 'gray' : s.color] : ['globe', 'gray']);
+export const liveSites = () => S.data.sites.filter((s) => !s.archived);
+export const siteName = (id) => (S.data.sites.find((s) => s.id === id) || {}).name || (id === 'cms' ? 'หลังบ้าน CMS' : id);
+export let redraw = () => {};
 export const setRedraw = (fn) => { redraw = fn; };
-const card = (ic, color, title, ...body) => h('section', { class: 'card b-' + color }, h('h2', {}, tile(ic, color), title), ...body);
-const empty = (ic, text) => h('div', { class: 'empty' }, icon(ic), h('p', {}, text));
-const tabsBar = (label, list, now, pick) => h('div', { class: 'tabs', role: 'tablist', 'aria-label': label }, list.map(([id, text, n, ic]) =>
+export const card = (ic, color, title, ...body) => h('section', { class: 'card b-' + color }, h('h2', {}, tile(ic, color), title), ...body);
+export const empty = (ic, text) => h('div', { class: 'empty' }, icon(ic), h('p', {}, text));
+export const tabsBar = (label, list, now, pick) => h('div', { class: 'tabs', role: 'tablist', 'aria-label': label }, list.map(([id, text, n, ic]) =>
   h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === now), onclick: () => pick(id) }, ic && icon(ic), text, n !== undefined && n !== null && h('b', {}, String(n)))));
 /** เรียกเซิร์ฟเวอร์ แล้วรับรายชื่อหรือค่าล่าสุดกลับมาแสดง */
-async function act(action, extra, done) {
+export async function act(action, extra, done) {
   try {
     const r = await call(action, extra);
-    for (const k of ['users', 'policy', 'audit']) if (r[k]) S.data[k] = r[k];
+    for (const k of ['users', 'policy', 'audit', 'sites', 'statuses', 'menu']) if (r[k] !== undefined) S.data[k] = r[k];
     if (done) toast(done);
     return r;
   } catch (e) { toast(e.message, true); return null; }
@@ -34,7 +37,7 @@ async function act(action, extra, done) {
 /* ---------- ภาพรวม ---------- */
 export function overview() {
   const d = S.data, u = d.users, active = u.filter((x) => x.status === 'ACTIVE'), pend = u.filter((x) => x.status === 'PENDING');
-  const with2 = active.filter((x) => x.totp).length, sites = d.sites.filter((s) => !s.locked), open = sites.filter((s) => (d.statuses[s.id] || {}).open).length;
+  const with2 = active.filter((x) => x.totp).length, sites = d.sites.filter((s) => !s.locked && !s.archived), open = sites.filter((s) => (d.statuses[s.id] || {}).open).length;
   const kpi = (ic, color, title, value, unit, href, ring) => h('a', { class: 'kpi k-' + color, href }, h('span', { class: 'k-ic' }, icon(ic)), h('span', { class: 'k-t' }, title), h('b', {}, value), h('small', {}, unit),
     ring !== undefined && h('span', { class: 'k-bar' }, h('i', { style: { width: ring + '%' } })));
   const pct = active.length ? Math.round(with2 / active.length * 100) : 0;
@@ -49,22 +52,18 @@ export function overview() {
     h('div', { class: 'grid' },
       seeU && h('div', { class: 'span7' }, card('clock', 'orange', 'คำขอรออนุมัติ', pend.length ? h('ul', { class: 'people' }, pend.slice(0, 6).map(personRow)) : empty('ok', 'ไม่มีคำขอค้าง'),
         pend.length > 6 && h('a', { class: 'more', href: '#/pending' }, `ดูทั้งหมด ${pend.length} คำขอ`))),
-      seeS && h('div', { class: 'span5' }, card('globe', 'green', 'สถานะเว็บไซต์', d.status_error ? empty('warn', d.status_error) : h('ul', { class: 'mini' }, d.sites.map((s) => {
+      seeS && h('div', { class: 'span5' }, card('globe', 'green', 'สถานะเว็บไซต์', d.status_error ? empty('warn', d.status_error) : h('ul', { class: 'mini' }, attention().slice(0, 6).map((s) => {
         const st = d.statuses[s.id];
-        return h('li', {}, tile(...SITE_LOOK[s.id]), h('div', {}, h('b', {}, s.name), h('small', {}, st ? 'เปลี่ยนล่าสุด ' + thai(st.updated_at) : 'ไม่พบไฟล์สถานะ')), siteChips(s, st));
-      })))),
-      seeU && h('div', { class: 'span5' }, card('scale', 'teal', 'ผู้มีสิทธิ์เข้าแต่ละเว็บ', h('ul', { class: 'bars' }, d.sites.map((s) => {
-        const n = active.filter((x) => x.sites.includes(s.id)).length;
-        return h('li', {}, h('span', {}, s.name), h('b', {}, `${n} คน`), h('i', {}, h('em', { class: 'f-' + SITE_LOOK[s.id][1], style: { width: (active.length ? n / active.length * 100 : 0) + '%' } })));
-      })), h('p', { class: 'note' }, 'นับเฉพาะบัญชีที่ใช้งานได้'))),
+        return h('li', {}, tile(...siteLook(s)), h('div', {}, h('b', {}, s.name), h('small', {}, st ? 'เปลี่ยนล่าสุด ' + thai(st.updated_at) : 'ไม่พบไฟล์สถานะ')), siteChips(s, st));
+      })), liveSites().length > 6 && h('a', { class: 'more', href: '#/sites' }, `ดูทั้งหมด ${liveSites().length} เว็บ`))),
+      seeU && h('div', { class: 'span5' }, card('scale', 'teal', 'ผู้มีสิทธิ์เข้าแต่ละเว็บ', h('ul', { class: 'bars' }, liveSites().map((s) => [s, active.filter((x) => x.sites.includes(s.id)).length]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([s, n]) => {
+        return h('li', {}, h('span', {}, s.name), h('b', {}, `${n} คน`), h('i', {}, h('em', { class: 'f-' + siteLook(s)[1], style: { width: (active.length ? n / active.length * 100 : 0) + '%' } })));
+      })), h('p', { class: 'note' }, 'นับเฉพาะบัญชีที่ใช้งานได้' + (liveSites().length > 8 ? ' แสดง 8 เว็บที่มีคนมากสุด' : '')))),
       h('div', { class: 'span7' }, card('history', 'pink', 'เหตุการณ์ล่าสุด', auditList(d.audit.slice(0, 7)), h('a', { class: 'more', href: '#/audit' }, 'ดูประวัติทั้งหมด'))))
   ];
 }
-function siteChips(s, st) {
-  if (s.locked) return chip('ระงับชั่วคราว', 'gray');
-  if (!st) return chip('N/A', 'gray');
-  return h('span', { class: 'chips' }, st.open ? chip('เปิดอยู่', 'green') : chip('ปิดปรับปรุง', 'orange'), st.login_required ? chip('ต้องล็อกอิน', 'blue') : chip('สาธารณะ', 'teal'));
-}
+/** เว็บที่ควรดูก่อน: ไม่มีไฟล์สถานะ ปิดอยู่ แล้วจึงเว็บปกติ */
+function attention() { const w = (s) => { const st = S.data.statuses[s.id]; return s.locked ? 3 : !st ? 0 : !st.open ? 1 : 2; }; return [...liveSites()].sort((a, b) => w(a) - w(b)); }
 function personRow(u) {
   return h('li', {}, h('span', { class: 'avatar' }, u.first.charAt(0) || '?'), h('div', {}, h('b', {}, full(u)), h('small', {}, `${u.position} · ${u.org}`), h('small', {}, `${u.email} · ขอเมื่อ ${thai(u.created_at)}`)),
     can('users.manage') && h('span', { class: 'row' }, button('อนุมัติ', { kind: 'good', ic: 'check', onclick: () => userAction([u], 'approve') }), button('ปฏิเสธ', { kind: 'soft red', ic: 'x', onclick: () => userAction([u], 'delete', 'ปฏิเสธและลบคำขอ') })));
@@ -108,7 +107,7 @@ export function users(fixed) {
         h('td', { 'data-l': 'หน่วยงาน' }, h('div', {}, u.org, h('small', {}, u.position))),
         h('td', { 'data-l': 'สถานะและระดับ' }, h('span', { class: 'chips' }, chip(...STATUS[u.status] || [u.status, 'gray']), u.blocked && chip('ถูกพัก', 'red', 'userLock'), u.role && roleChip(u.role))),
         h('td', { 'data-l': '2 ชั้น' }, u.totp ? chip('ตั้งแล้ว', 'green', 'shield') : chip('ยังไม่ตั้ง', 'gray')),
-        h('td', { 'data-l': 'เว็บที่ใช้ได้' }, u.sites.length === S.data.sites.length ? 'ทุกเว็บ' : h('span', { class: 'chips' }, u.sites.map((k) => chip(siteName(k), SITE_LOOK[k] ? SITE_LOOK[k][1] : 'gray')))),
+        h('td', { 'data-l': 'เว็บที่ใช้ได้' }, u.future || u.sites.length === liveSites().length ? 'ทุกเว็บ' : !u.sites.length ? 'ยังไม่มี' : h('span', { class: 'chips', title: u.sites.map(siteName).join(', ') }, u.sites.slice(0, 3).map((k) => chip(siteName(k), siteLook(siteOf(k))[1])), u.sites.length > 3 && chip(`อีก ${u.sites.length - 3} เว็บ`, 'gray'))),
         h('td', { 'data-l': fixed ? 'ขอเมื่อ' : 'เข้าใช้ล่าสุด' }, fixed ? thai(u.created_at) : thai(u.last_login)),
         h('td', { class: 'end' }, fixed && can('users.manage') ? button('อนุมัติ', { kind: 'good', ic: 'check', onclick: () => userAction([u], 'approve') }) : button('จัดการ', { kind: 'soft', onclick: () => drawer(u.email) }))))))
     ) : empty(fixed ? 'ok' : 'search', fixed ? 'ไม่มีคำขอค้าง' : 'ไม่พบผู้ใช้ตามเงื่อนไขนี้'));
@@ -123,27 +122,39 @@ export function users(fixed) {
     !fixed && tabsBar('กรองผู้ใช้', [['all', 'ทั้งหมด', count('all')], ['ACTIVE', 'ใช้งานได้', count('ACTIVE')], ['DISABLED', 'ปิดใช้งาน', count('DISABLED')], ['no2', 'ยังไม่ตั้ง 2 ชั้น', count('no2')], ['blocked', 'ถูกพัก', count('blocked')], ['idle', 'ไม่เข้าใช้เกิน 90 วัน', count('idle')]], S.filter, (k) => { S.filter = k; redraw(); }),
     h('section', { class: 'card flat' }, h('div', { class: 'filters' },
       h('label', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'ค้นหาชื่อ อีเมล หน่วยงาน ตำแหน่ง', 'aria-label': 'ค้นหาผู้ใช้', value: S.q, oninput: (e) => { S.q = e.target.value; draw(); } })),
-      h('select', { 'aria-label': 'กรองตามเว็บ', onchange: (e) => { S.site = e.target.value; draw(); } }, h('option', { value: '' }, 'ทุกเว็บ'), S.data.sites.map((s) => h('option', { value: s.id, selected: s.id === S.site }, s.name))),
+      h('select', { 'aria-label': 'กรองตามเว็บ', onchange: (e) => { S.site = e.target.value; draw(); } }, h('option', { value: '' }, 'ทุกเว็บ'), siteOptions(liveSites(), S.site)),
       !fixed && h('select', { 'aria-label': 'กรองตามระดับ', onchange: (e) => { S.level = e.target.value; draw(); } }, [['all', 'ทุกระดับ'], ...Object.keys(S.data.levels).map((k) => [k, roleName(k)]), ['', 'สมาชิก']].map(([v, t]) => h('option', { value: v, selected: v === S.level }, t))),
       !fixed && can('users.manage') && button('เพิ่มผู้ใช้', { kind: 'primary', ic: 'userAdd', onclick: () => profile() }),
       button('ส่งออก CSV', { kind: 'soft', ic: 'down', onclick: () => csv('users.csv', [['ชื่อ สกุล', 'อีเมล', 'ตำแหน่ง', 'หน่วยงาน', 'สถานะ', 'ระดับ', '2 ชั้น', 'เว็บที่ใช้ได้', 'ลงทะเบียนเมื่อ', 'เข้าใช้ล่าสุด']].concat(rows().map((u) => [full(u), u.email, u.position, u.org, (STATUS[u.status] || [u.status])[0], roleName(u.role), u.totp ? 'ตั้งแล้ว' : 'ยังไม่ตั้ง', u.sites.map(siteName).join(', '), thai(u.created_at), thai(u.last_login)]))) })), bulk, out)
   ];
 }
-function siteChecks(on) {
-  const boxes = S.data.sites.map((s) => h('input', { type: 'checkbox', value: s.id, checked: on.includes(s.id) }));
-  return { values: () => boxes.filter((b) => b.checked).map((b) => b.value), node: h('div', { class: 'checks' }, S.data.sites.map((s, i) => h('label', {}, boxes[i], tile(...SITE_LOOK[s.id]), h('span', {}, s.name, s.locked && h('small', {}, 'ระงับชั่วคราว'))))) };
+/** จัดกลุ่มตามหมวด คงลำดับในทะเบียน */
+export function byCategory(list) { const m = new Map(); list.forEach((s) => m.set(s.category, [...(m.get(s.category) || []), s])); return [...m]; }
+export const siteOptions = (list, now) => { const g = byCategory(list), opt = (s) => h('option', { value: s.id, selected: s.id === now }, s.name); return g.length > 1 ? g.map(([c, l]) => h('optgroup', { label: c }, l.map(opt))) : list.map(opt); };
+/** เลือกเว็บที่ใช้ได้: ค้นหา เลือกทั้งหมวด และรวมเว็บที่จะเพิ่มภายหลัง */
+function siteChecks(on, future, off) {
+  const list = liveSites(), box = {}, rows = [];
+  const groups = byCategory(list).map(([cat, l]) => {
+    const set = (v) => l.forEach((s) => { if (!box[s.id].closest('label').hidden) box[s.id].checked = v; });
+    const items = l.map((s) => { box[s.id] = h('input', { type: 'checkbox', value: s.id, checked: on.includes(s.id), disabled: !!off }); const row = h('label', {}, box[s.id], tile(...siteLook(s)), h('span', {}, s.name, s.locked && h('small', {}, 'ระงับชั่วคราว'))); rows.push([row, (s.name + ' ' + s.id + ' ' + cat).toLowerCase()]); return row; });
+    return h('div', { class: 'check-group' }, list.length > 6 && h('div', { class: 'check-head' }, h('b', {}, cat), !off && h('span', {}, h('button', { type: 'button', class: 'linkish', onclick: () => set(true) }, 'เลือกหมด'), h('button', { type: 'button', class: 'linkish', onclick: () => set(false) }, 'ไม่เลือก'))), h('div', { class: 'checks' }, items));
+  });
+  const all = h('input', { type: 'checkbox', class: 'future', checked: !!future, disabled: !!off });
+  return { values: () => list.filter((s) => box[s.id].checked).map((s) => s.id), future: () => all.checked,
+    node: h('div', { class: 'site-pick' }, list.length > 6 && h('label', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'ค้นหาเว็บ', 'aria-label': 'ค้นหาเว็บ', oninput: (e) => { const q = e.target.value.trim().toLowerCase(); rows.forEach(([row, text]) => { row.hidden = !text.includes(q); }); groups.forEach((g) => { g.hidden = !g.querySelector('.checks label:not([hidden])'); }); } })),
+      h('div', { class: 'pick-list' + (list.length > 6 ? ' many' : '') }, groups), h('label', { class: 'plain' }, all, h('span', {}, 'รวมเว็บใหม่ที่จะเพิ่มภายหลัง'))) };
 }
 /** กล่องตั้งค่าหลายคน: fn คืน true เมื่อสำเร็จ */
-function form(title, ic, color, body, yes, fn) {
-  const d = h('dialog', { class: 'box', 'aria-label': title }, tile(ic, color), h('h2', {}, title), body, h('div', { class: 'row end' }, button('ยกเลิก', { kind: 'soft', onclick: () => d.close() }), button(yes, { kind: 'primary', onclick: async () => { if (await fn()) d.close(); } })));
+export function form(title, ic, color, body, yes, fn, wide) {
+  const d = h('dialog', { class: 'box' + (wide ? ' wide' : ''), 'aria-label': title }, tile(ic, color), h('h2', {}, title), body, h('div', { class: 'row end' }, button('ยกเลิก', { kind: 'soft', onclick: () => d.close() }), button(yes, { kind: 'primary', onclick: async () => { if (await fn()) d.close(); } })));
   d.addEventListener('close', () => d.remove());
   document.body.append(d); d.showModal();
 }
 function bulkSites(list) {
-  const c = siteChecks(S.data.sites.map((s) => s.id));
+  const c = siteChecks([], false);
   form(`ตั้งเว็บที่ใช้ได้ของ ${list.length} คน`, 'globe', 'green', h('div', {}, h('p', {}, 'ค่าที่เลือกจะแทนค่าเดิมของทุกคนที่เลือก'), c.node), 'บันทึก', async () => {
     if (!c.values().length) { toast('เลือกอย่างน้อยหนึ่งเว็บ ถ้าไม่ให้เข้าเลยให้ปิดใช้งานแทน', true); return false; }
-    const r = await act('admin.users.sites', { emails: list.map((u) => u.email), sites: c.values() }, 'บันทึกสิทธิ์เว็บแล้ว'); if (r) redraw(); return r;
+    const r = await act('admin.users.sites', { emails: list.map((u) => u.email), sites: c.values(), future: c.future() }, 'บันทึกสิทธิ์เว็บแล้ว'); if (r) redraw(); return r;
   });
 }
 function bulkTotp(list) {
@@ -160,7 +171,7 @@ function profile(u, after) {
   form(u ? 'แก้ไขข้อมูลผู้ใช้' : 'เพิ่มผู้ใช้', u ? 'pen' : 'userAdd', 'blue', f, 'บันทึก', async () => {
     if (!f.reportValidity()) return false;
     const q = Object.fromEntries(new FormData(f));
-    if (u) q.email = u.email; else if (!(q.sites = sites.values()).length) { toast('เลือกอย่างน้อยหนึ่งเว็บ', true); return false; }
+    if (u) q.email = u.email; else { q.sites = sites.values(); q.future = sites.future(); if (!q.sites.length) { toast('เลือกอย่างน้อยหนึ่งเว็บ', true); return false; } }
     const x = await act(u ? 'admin.users.edit' : 'admin.users.create', q);
     if (!x) return false;
     toast(u ? 'บันทึกข้อมูลแล้ว' : x.sent ? 'เพิ่มผู้ใช้แล้ว ส่งรหัสชั่วคราวไปที่อีเมลแล้ว' : 'เพิ่มผู้ใช้แล้ว ยังไม่ได้ส่งรหัสทางอีเมล');
@@ -175,8 +186,7 @@ function drawer(email) {
     const u = S.data.users.find((x) => x.email === email);
     if (!u) return d.close();
     const self = u.email === me.email, edit = can('users.manage') && (!u.role || self || can('roles.manage')), strong = edit && !self;
-    const c = siteChecks(u.sites);
-    c.node.querySelectorAll('input').forEach((x) => { x.disabled = !edit; });
+    const c = siteChecks(u.sites, u.future, !edit);
     const run = (what) => async () => { if (await userAction([u], what)) draw(); };
     d.replaceChildren(h('header', {}, h('span', { class: 'avatar big' }, u.first.charAt(0) || '?'), h('div', {}, h('h2', {}, full(u)), h('small', {}, u.email)), h('button', { type: 'button', class: 'close', 'aria-label': 'ปิด', onclick: () => d.close() }, icon('x'))),
       h('div', { class: 'body' },
@@ -185,7 +195,7 @@ function drawer(email) {
         h('dl', {}, [['ตำแหน่ง', u.position], ['หน่วยงาน', u.org], ['ลงทะเบียน', thai(u.created_at)], ['อนุมัติ', thai(u.approved_at)], ['เข้าใช้ล่าสุด', thai(u.last_login)]].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'N/A')])),
         edit && button('แก้ไขข้อมูล', { kind: 'soft', ic: 'pen', onclick: () => profile(u, draw) }),
         h('h3', {}, 'เว็บที่ใช้ได้'), c.node,
-        edit && button('บันทึกสิทธิ์เว็บ', { kind: 'primary', ic: 'save', onclick: async () => { if (await act('admin.users.sites', { emails: [email], sites: c.values() }, 'บันทึกสิทธิ์เว็บแล้ว')) { draw(); redraw(); } } }),
+        edit && button('บันทึกสิทธิ์เว็บ', { kind: 'primary', ic: 'save', onclick: async () => { if (await act('admin.users.sites', { emails: [email], sites: c.values(), future: c.future() }, 'บันทึกสิทธิ์เว็บแล้ว')) { draw(); redraw(); } } }),
         h('h3', {}, 'การใช้ 2 ชั้น'), u.role ? h('p', { class: 'note' }, 'ผู้ดูแลทุกคนต้องใช้ 2 ชั้นเสมอ') : segment('mode', 'การใช้ 2 ชั้น', MODES, u.mode, async (v) => { await act('admin.users.totp', { emails: [email], mode: v }, 'บันทึกแล้ว'); draw(); redraw(); }, !edit),
         can('roles.manage') && [h('h3', {}, 'ระดับผู้ใช้'), self ? h('p', { class: 'note' }, 'เปลี่ยนระดับของตัวเองไม่ได้') : [segment('role', 'ระดับผู้ใช้', [['', 'สมาชิก'], ...Object.keys(S.data.levels).reverse().map((k) => [k, roleName(k), LOOK[k][1]])], u.role, async (v) => {
           if (await confirmBox({ title: `เปลี่ยน ${full(u)} เป็น${roleName(v)}`, text: 'ผู้ใช้จะหลุดจากระบบ และระดับใหม่มีผลเมื่อเข้าสู่ระบบอีกครั้ง', ic: 'shield' })) await act('admin.users.role', { email, role: v }, 'เปลี่ยนระดับแล้ว');
@@ -216,109 +226,14 @@ export function staff() {
   can('roles.manage') && h('p', { class: 'note' }, 'กำหนดระดับ: ไปที่ "ผู้ใช้ทั้งหมด" กด "จัดการ" ที่ชื่อผู้ใช้ แล้วเลือกระดับ')];
 }
 
-/* ---------- เว็บไซต์ ---------- */
-const FIELDS = ['open', 'message', 'login_required', 'hidden_tabs', 'login_tabs'];
-const pickState = (st) => Object.fromEntries(FIELDS.map((k) => [k, Array.isArray(st[k]) ? [...st[k]].sort() : st[k]]));
-const draftOf = (id) => S.draft[id] || pickState(S.data.statuses[id]);
-const isDirty = (id) => !!S.draft[id] && JSON.stringify(S.draft[id]) !== JSON.stringify(pickState(S.data.statuses[id]));
-export const anyDirty = () => !!S.data && Object.keys(S.draft).some((id) => S.data.statuses[id] && isDirty(id));
-const setDraft = (id, x) => { S.draft[id] = { ...draftOf(id), ...x }; };
-const level = (st, id) => (st.hidden_tabs.includes(id) ? 'off' : st.login_tabs.includes(id) ? 'login' : 'public');
-function changes(id) {
-  const a = pickState(S.data.statuses[id]), b = draftOf(id), s = S.data.sites.find((x) => x.id === id), out = [], word = { off: 'ปิด', login: 'ต้อง log in', public: 'สาธารณะ' };
-  if (a.open !== b.open) out.push(b.open ? 'เปิดเว็บไซต์' : 'ปิดปรับปรุงทั้งเว็บ');
-  if (a.message !== b.message) out.push('แก้ข้อความแจ้งผู้ใช้');
-  if (a.login_required !== b.login_required) out.push(b.login_required ? 'บังคับล็อกอินทั้งเว็บ' : 'เลิกบังคับล็อกอินทั้งเว็บ');
-  s.tabs.forEach(([t, name]) => { if (level(a, t) !== level(b, t)) out.push(`${name}: ${word[level(a, t)]} เป็น ${word[level(b, t)]}`); });
-  return out;
-}
-async function saveSite(id) {
-  const lines = changes(id), b = draftOf(id), test = S.data.mode !== 'live';
-  const opens = S.data.statuses[id].login_required && !b.login_required;
-  if (!await confirmBox({ title: `บันทึก ${siteName(id)}`, text: (test ? 'โหมดคู่ขนาน: บันทึกลงไฟล์ทดลอง เว็บจริงไม่เปลี่ยน' : 'เว็บจริงจะเปลี่ยนภายในประมาณ 1-2 นาที') + (opens ? ' แท็บที่ตั้งเป็นสาธารณะจะเปิดให้ทุกคนดูโดยไม่ต้องล็อกอิน' : ''), lines, yes: 'บันทึก', danger: !b.open && S.data.statuses[id].open, ic: 'save' })) return;
-  const known = new Set(S.data.sites.find((s) => s.id === id).tabs.map((t) => t[0]));
-  const r = await act('admin.site.save', { site: id, sha: S.data.statuses[id].sha, state: { ...b, hidden_tabs: b.hidden_tabs.filter((t) => known.has(t)), login_tabs: b.login_tabs.filter((t) => known.has(t)) } }, test ? 'บันทึกลงไฟล์ทดลองแล้ว' : 'บันทึกแล้ว เว็บจะเปลี่ยนใน 1-2 นาที');
-  if (r) { S.data.statuses[id] = r.status; delete S.draft[id]; redraw(); }
-}
-function saveBar(id) {
-  const bar = h('div', { class: 'savebar' });
-  const paint = () => { const n = changes(id).length; bar.classList.toggle('dirty', n > 0); bar.replaceChildren(h('span', {}, icon(n ? 'warn' : 'ok'), n ? `ยังไม่บันทึก ${n} รายการ` : 'ไม่มีการเปลี่ยนแปลง'), button('ยกเลิกที่แก้', { kind: 'soft', ic: 'undo', disabled: !n, onclick: () => { delete S.draft[id]; redraw(); } }), button('บันทึก', { kind: 'primary', ic: 'save', disabled: !n, onclick: () => saveSite(id) })); };
-  paint();
-  return { node: bar, paint };
-}
-const statusProblem = () => (S.data.status_error ? h('section', { class: 'card b-orange' }, empty('warn', S.data.status_error), h('p', { class: 'note' }, 'ตรวจ GITHUB_TOKEN ใน Script Properties แล้วกดโหลดใหม่')) : null);
-export function sites() {
-  return statusProblem() || h('div', { class: 'site-cards' }, S.data.sites.map((s) => {
-    const real = S.data.statuses[s.id], [ic, color] = SITE_LOOK[s.id];
-    const head = h('h2', {}, tile(ic, color), h('span', {}, s.name, h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.url.replace(/^https:\/\/|\/$/g, ''))), siteChips(s, real));
-    if (!real) return h('section', { class: 'card b-gray' }, head, empty('warn', 'ไม่พบไฟล์สถานะของเว็บนี้'));
-    if (s.locked) return h('section', { class: 'card b-gray locked' }, head, h('p', { class: 'note' }, 'เว็บนี้ระงับการใช้งานอยู่ แก้จากหลังบ้านนี้ไม่ได้'));
-    const st = draftOf(s.id), edit = can('sites.manage'), bar = saveBar(s.id), n = { public: 0, login: 0, off: 0 };
-    s.tabs.forEach(([t]) => { n[level(st, t)]++; });
-    const change = (x) => { setDraft(s.id, x); msg.hidden = draftOf(s.id).open; bar.paint(); };
-    const msg = h('label', { class: 'field', hidden: st.open }, h('span', {}, 'ข้อความแจ้งผู้ใช้ขณะปิด (ไม่บังคับ)'), h('textarea', { rows: '2', maxlength: '300', disabled: !edit, oninput: (e) => change({ message: e.target.value }) }, st.message));
-    return h('section', { class: 'card b-' + color }, head, real.sandbox && chip('กำลังแสดงไฟล์ทดลอง', 'orange', 'flask'),
-      h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'เปิดเว็บไซต์'), h('small', {}, 'ปิดแล้วผู้ใช้จะเห็นหน้าปิดปรับปรุง')), toggle('เปิดเว็บไซต์ ' + s.name, st.open, (v) => change({ open: v }), !edit)), msg,
-      h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'บังคับล็อกอินทั้งเว็บ'), h('small', {}, 'มีผลเหนือค่ารายแท็บ')), toggle('บังคับล็อกอิน ' + s.name, st.login_required, (v) => change({ login_required: v }), !edit)),
-      h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'สิทธิ์รายแท็บ'), h('span', { class: 'chips' }, chip('สาธารณะ ' + n.public, 'green'), chip('ต้อง log in ' + n.login, 'blue'), chip('ปิด ' + n.off, 'orange'))), h('a', { class: 'btn soft', href: '#/tabs', onclick: () => { S.tabSite = s.id; } }, h('span', {}, 'ตั้งค่า'))),
-      can('sites.enter') && h('div', { class: 'row' }, button('เข้าดูในฐานะผู้ดูแล', { kind: 'ghost', ic: 'eye', onclick: () => enter(s) })), edit && bar.node);
-  }));
-}
-async function enter(s) {
-  const r = await act('admin.enter', { site: s.id });
-  if (!r) return;
-  const d = h('dialog', { class: 'box', 'aria-label': 'เข้าดูเว็บ' }, tile('eye', 'blue'), h('h2', {}, s.name), h('p', {}, 'ลิงก์นี้ใช้ได้ครั้งเดียวภายใน 2 นาที ห้ามส่งต่อ'), h('div', { class: 'row end' }, button('ปิด', { kind: 'soft', onclick: () => d.close() }), h('a', { class: 'btn primary', href: r.url, target: '_blank', rel: 'noopener', onclick: () => d.close() }, h('span', {}, 'เปิดเว็บ'))));
-  d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
-}
-/* หมวดของหน้าจังหวัด ตรงกับเมนูบนหน้าเว็บ */
-const PROVINCE = [['ภาพรวมจังหวัด', ['exec', 'agex', 'agetype']], ['ภาพรวมเขต1', ['rexec']], ['Monitor ผลการดำเนินงาน', ['monitor', 'rmonitor']], ['แนวโน้มและช่วงอายุ', ['trend', 'age']], ['พื้นที่และหน่วยบริการ', ['district', 'facility', 'ranking', 'type']], ['วิเคราะห์เชิงลึก', ['gender', 'status', 'cross']], ['รายงานและข้อมูล', ['onepage', 'data', 'quality', 'exec2', 'region']], ['ลิงก์ภายนอก', ['population']]];
-function groups(s) {
-  const by = Object.fromEntries(s.tabs), used = new Set(), out = [];
-  const add = (name, ids) => { ids = ids.filter((i) => by[i] && !used.has(i)); ids.forEach((i) => used.add(i)); if (ids.length) out.push([name, ids]); };
-  if (s.id === 'province') PROVINCE.forEach(([n, ids]) => add(n, ids));
-  else s.tabs.forEach(([id, name]) => { const subs = s.tabs.filter((t) => t[0].startsWith(id + '/')).map((t) => t[0]); if (subs.length) add(name, [id, ...subs]); });
-  add(out.length ? 'เมนูอื่น' : 'แท็บของเว็บ', s.tabs.map((t) => t[0]));
-  return { by, out };
-}
-const LEVELS = [['public', 'สาธารณะ', 'green'], ['login', 'ต้อง log in', 'blue'], ['off', 'ปิด', 'orange']], COLORS = ['blue', 'teal', 'violet', 'pink', 'orange', 'green', 'red', 'indigo'];
-export function tabs() {
-  const bad = statusProblem(); if (bad) return bad;
-  const list = S.data.sites.filter((s) => !s.locked && S.data.statuses[s.id]);
-  if (!list.length) return empty('warn', 'ไม่พบไฟล์สถานะ');
-  const s = list.find((x) => x.id === S.tabSite) || list[0], edit = can('sites.manage'), real = pickState(S.data.statuses[s.id]), { by, out } = groups(s), bar = saveBar(s.id), rows = [];
-  const set = (ids, v) => {
-    const st = draftOf(s.id), drop = (l) => l.filter((t) => !ids.includes(t));
-    setDraft(s.id, { hidden_tabs: (v === 'off' ? [...drop(st.hidden_tabs), ...ids] : drop(st.hidden_tabs)).sort(), login_tabs: (v === 'login' ? [...drop(st.login_tabs), ...ids] : drop(st.login_tabs)).sort() });
-    paint();
-  };
-  const bulk = (label, ids) => edit && h('div', { class: 'bulkset' }, h('small', {}, label), LEVELS.map(([v, t, c]) => h('button', { type: 'button', class: 'dotbtn c-' + c, onclick: () => set(ids, v) }, t)));
-  function paint() {
-    const st = draftOf(s.id);
-    rows.forEach(({ id, row, note }) => {
-      const v = level(st, id), parent = id.includes('/') ? level(st, id.split('/')[0]) : 'public';
-      row.querySelectorAll('input').forEach((i) => { i.checked = i.value === v; });
-      row.classList.toggle('changed', v !== level(real, id));
-      note.textContent = parent === 'off' && v !== 'off' ? 'ปิดตามเมนูหลัก' : parent === 'login' && v === 'public' ? 'ต้อง log in ตามเมนูหลัก' : '';
-    });
-    bar.paint();
-  }
-  const node = h('div', {}, tabsBar('เลือกเว็บ', list.map((x) => [x.id, x.name, isDirty(x.id) ? 'แก้อยู่' : null, SITE_LOOK[x.id][0]]), s.id, (k) => { S.tabSite = k; redraw(); }),
-    draftOf(s.id).login_required && h('p', { class: 'alert' }, icon('info'), h('span', {}, 'เว็บนี้บังคับล็อกอินทั้งเว็บอยู่ ทุกแท็บจึงต้อง log in ถ้าต้องการให้บางแท็บเป็นสาธารณะ ให้ปิดการบังคับที่หน้า "เปิด-ปิดเว็บ" ก่อน')),
-    !draftOf(s.id).open && h('p', { class: 'alert' }, icon('info'), h('span', {}, 'เว็บนี้ปิดปรับปรุงอยู่ ค่าแท็บจะมีผลเมื่อเปิดเว็บ')),
-    h('div', { class: 'toolbar' }, bulk('ตั้งทุกแท็บ', s.tabs.map((t) => t[0]))),
-    h('div', { class: 'groups' }, out.map(([name, ids], i) => h('section', { class: 'card group b-' + COLORS[i % COLORS.length] }, h('header', {}, h('h2', {}, tile('tabs', COLORS[i % COLORS.length]), name), ids.length > 1 && bulk('ทั้งหมวด', ids)),
-      ids.map((id) => { const note = h('small'), sub = id.includes('/'), row = h('div', { class: 'tabrow' + (sub ? ' sub' : '') }, h('div', {}, h('span', {}, sub ? by[id].split(' › ').pop() : by[id]), note), segment(s.id + ':' + id, by[id], LEVELS, '', (v) => set([id], v), !edit)); rows.push({ id, row, note }); return row; })))),
-    edit && bar.node, h('p', { class: 'note' }, 'เป็นการกั้นที่หน้าจอ ไฟล์ข้อมูลสรุปที่เผยแพร่แล้วยังเปิดอ่านได้'));
-  paint();
-  return node;
-}
-
 /* ---------- ประวัติ ---------- */
 const EVENT = {
   login: ['เข้าสู่ระบบ', 'user', 'green', 'access'], denied: ['ไม่มีสิทธิ์เข้าเว็บ', 'ban', 'red', 'access'], lock: ['พักบัญชี', 'userLock', 'red', 'access'], enter: ['เข้าดูเว็บในฐานะผู้ดูแล', 'eye', 'indigo', 'access'], forgot: ['ขอรหัสผ่านใหม่', 'mail', 'orange', 'access'], password: ['เปลี่ยนรหัสผ่าน', 'key', 'orange', 'access'], totp_on: ['เปิด 2 ชั้น', 'shield', 'green', 'access'], totp_off: ['ปิด 2 ชั้น', 'shield', 'orange', 'access'],
   register: ['ลงทะเบียน', 'user', 'blue', 'users'], approve: ['อนุมัติ', 'userOk', 'green', 'users'], disable: ['ปิดใช้งานบัญชี', 'ban', 'orange', 'users'], delete: ['ลบบัญชี', 'trash', 'red', 'users'], unlock: ['ปลดล็อก', 'unlock', 'teal', 'users'], reset2fa: ['รีเซ็ต 2 ชั้น', 'phone', 'violet', 'users'], temppass: ['ส่งรหัสชั่วคราว', 'mail', 'orange', 'users'], sites: ['ตั้งสิทธิ์เว็บ', 'globe', 'green', 'users'], totp_mode: ['ตั้ง 2 ชั้นรายคน', 'shield', 'violet', 'users'], role: ['เปลี่ยนระดับผู้ใช้', 'shield', 'pink', 'users'],
   create: ['เพิ่มผู้ใช้', 'userAdd', 'blue', 'users'], edit: ['แก้ไขข้อมูลผู้ใช้', 'pen', 'teal', 'users'], signout: ['ออกจากระบบทุกเครื่อง', 'out', 'orange', 'users'],
   site: ['แก้สถานะเว็บ', 'globe', 'teal', 'sites'],
+  web_add: ['เพิ่มเว็บ', 'plus', 'green', 'sites'], web_edit: ['แก้ข้อมูลเว็บ', 'pen', 'teal', 'sites'], web_archive: ['เก็บเว็บเข้าคลัง', 'box', 'orange', 'sites'], web_restore: ['นำเว็บกลับจากคลัง', 'undo', 'blue', 'sites'], web_delete: ['ลบเว็บจากทะเบียน', 'trash', 'red', 'sites'], web_order: ['เรียงลำดับเว็บ', 'grip', 'indigo', 'sites'],
+  menu: ['แก้เมนู', 'menu', 'pink', 'system'],
   policy: ['แก้นโยบาย', 'lock', 'violet', 'system'], import: ['นำเข้าจากระบบเดิม', 'move', 'blue', 'system'], backup: ['สำรองข้อมูล', 'copy', 'teal', 'system'], golive: ['สลับมาใช้ CMS', 'play', 'green', 'system'], rollback: ['ย้อนกลับระบบเดิม', 'undo', 'red', 'system'], parallel: ['กลับโหมดคู่ขนาน', 'flask', 'orange', 'system']
 };
 const ev = (a) => EVENT[a] || [a, 'info', 'gray', 'system'];

@@ -1,44 +1,35 @@
 # ต่อเว็บใหม่เข้ากับ CMS
 
-ใช้ได้กับเว็บที่เขียนจากที่ใดก็ได้ รวมถึง ChatGPT เว็บใหม่ใช้ `site-gate.js`, `auth.js`, `qrcode.js` ชุดเดิม
-**รุ่น 1.0 ยังเพิ่มเว็บจากหน้า CMS ไม่ได้** ต้องลงทะเบียนเว็บในโค้ดก่อน
+ใช้ได้กับเว็บที่เขียนจากที่ใดก็ได้ รวมถึง ChatGPT ต้องสลับระบบเป็น "ใช้งานจริง" ก่อน เว็บจึงอ่านค่าจาก CMS ได้
 
-## ฝั่ง CMS (ทำครั้งเดียวต่อเว็บ)
-1. `backend/cms/1-Config.gs` เพิ่มหนึ่งบรรทัดใน `SITES`
-   ```js
-   newsite: { name: 'ชื่อเว็บ', url: 'https://ชื่อเว็บ.datamindsets.net/', file: 'site-status-newsite.json' },
-   ```
-2. `backend/cms/6-Sites.gs` เพิ่มแท็บใน `SITE_TABS` เช่น `newsite: [['home', 'หน้าแรก'], ['report', 'รายงาน']]`
-3. `frontend/assets/js/pages.js` เพิ่มไอคอนใน `SITE_LOOK` เช่น `newsite: ['chart', 'pink']`
-4. รัน `npm run build` และ `npm test` วาง `dist/Code.gs` แล้ว Deploy เป็น New version ที่ deployment เดิม
-5. สร้างไฟล์ `docs/data/site-status-newsite.json` ใน repo health-checkup-2570
-   ```json
-   {"open": true, "message": "", "updated_at": "", "login_required": true, "hidden_tabs": [], "login_tabs": []}
-   ```
+## 1. เพิ่มเว็บใน CMS
+เมนู **เว็บไซต์ > ทะเบียนเว็บ > เพิ่มเว็บ** กรอกชื่อ URL รหัส หมวด และแท็บ แล้วเลือกสองข้อนี้
 
-ระวัง: สมาชิกที่ตั้งเป็น "ทุกเว็บ" จะเข้าเว็บใหม่ได้ทันที
-ก่อนสลับระบบจริง ระบบสมาชิกเดิมยังไม่รู้จักรหัสเว็บใหม่ จึงควรต่อเว็บใหม่หลังสลับ
+| ตัวเลือก | ค่าเริ่มต้น | ใช้เมื่อ |
+| --- | --- | --- |
+| เริ่มต้นแบบ | บังคับล็อกอิน | เลือก "เปิดสาธารณะ" ถ้าเว็บเปิดให้ทุกคนดู |
+| ใครเข้าเว็บนี้ได้ | ให้สิทธิ์เองทีหลัง | เลือก "ทุกบัญชี" ถ้าทุกคนที่มีบัญชีเข้าได้ |
 
-## ฝั่งเว็บใหม่
+มีหลายเว็บให้ใช้ **เพิ่มหลายเว็บ** คัดลอกจาก Excel มาวางได้ครั้งละ 100 เว็บ
+
+## 2. วางโค้ดบรรทัดเดียว
+กด **โค้ดติดตั้ง** แล้ววางใน `<head>` ก่อนสคริปต์อื่น ห้ามใส่ defer หรือ async
 ```html
-<head>
-  <script src="assets/js/site-gate.js"
-    data-status="https://health-checkup-mhs70.datamindsets.net/data/site-status-newsite.json|https://raw.githubusercontent.com/tvpwork-dotcom/health-checkup-2570/main/docs/data/site-status-newsite.json"
-    data-auth="URL /exec ของ CMS" data-members="https://cms-v1.datamindsets.net/" data-title="ชื่อเว็บ"></script>
-  <script src="assets/js/auth.js" data-auto data-site="newsite"
-    data-auth="URL /exec ของ CMS" data-members="https://cms-v1.datamindsets.net/" data-title="ชื่อเว็บ" data-toolbar=".toolbar"></script>
-</head>
+<script src="https://cms-v1.datamindsets.net/connect.js" data-site="รหัสเว็บ" data-title="ชื่อเว็บ"></script>
 ```
-`qrcode.js` วางไว้โฟลเดอร์เดียวกัน `auth.js` จะโหลดเองเมื่อผู้ใช้ตั้ง 2 ชั้น
+ได้ทั้งหน้าปิดปรับปรุง ล็อกอิน 2 ชั้น สมัครสมาชิก และลืมรหัสผ่าน ปุ่มเข้าสู่ระบบไปอยู่ใน element `class="toolbar"` ถ้ามี
 
-## ข้อความสำหรับวางใน ChatGPT
-ใช้ `docs/prompt-chatgpt-connect-cms.txt` และแนบ `site-gate.js`, `auth.js`, `qrcode.js` ไปด้วย
+ถ้าเขียนเว็บด้วย ChatGPT ให้กด **คัดลอกคำสั่งสำหรับ ChatGPT** ค่าของเว็บถูกกรอกไว้แล้ว แบบเปล่าอยู่ที่ `docs/prompt-chatgpt-connect-cms.txt`
 
-| ช่องที่ต้องกรอก | ค่า |
-| --- | --- |
-| URL ไฟล์สถานะ | สอง URL ใน `data-status` ด้านบน คั่นด้วยเครื่องหมาย \| |
-| URL ระบบสมาชิก | URL `/exec` ของ CMS |
-| URL หน้าผู้ดูแล | https://cms-v1.datamindsets.net/ |
-| รหัสเว็บ | รหัสที่ลงทะเบียนใน `SITES` เช่น `newsite` |
+## 3. ใช้สิทธิ์รายแท็บ (ถ้ามี)
+```js
+const needLogin = await CMS.tabs({ home: ปุ่มหน้าแรก, report: ปุ่มรายงาน }); // ซ่อนแท็บที่ปิดให้เอง
+if (needLogin.includes('report')) { /* แสดงปุ่มที่เรียก CMS.login() แทนเนื้อหา */ }
+```
+ลำดับแท็บที่ลากใน CMS ใช้ในหน้า CMS เท่านั้น ลำดับบนเว็บจริงอยู่ในโค้ดของเว็บนั้น
 
-ข้อมูลที่ห้ามคนนอกเห็นต้องไม่อยู่ในไฟล์เว็บ เพราะการล็อกอินแบบนี้กั้นเฉพาะหน้าจอ
+## ถ้าเว็บมี Content-Security-Policy
+รัน `node tools/connect-site.js index.html รหัสเว็บ "ชื่อเว็บ"` เพื่อใส่บรรทัดและเพิ่มค่าที่ต้องใช้ให้เอง
+
+## ข้อจำกัด
+การล็อกอินแบบนี้กั้นเฉพาะหน้าจอ ข้อมูลที่ห้ามคนนอกเห็นต้องไม่อยู่ในไฟล์ของเว็บ

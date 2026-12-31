@@ -1,0 +1,14 @@
+diff --git a/docs/index.html b/docs/index.html
+index afe3f99..86297b5 100644
+--- a/docs/index.html
++++ b/docs/index.html
+@@ -1,7 +1,8 @@
+ <!doctype html>
+ <html lang="th">
+ <head>
+-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
++<meta charset="utf-8">
++<script src="https://cms-v1.datamindsets.net/connect.js" data-site="person-hdc" data-title="ประชากรกลุ่มเป้าหมาย ฐาน HDC"></script><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="app-version" content="version_261226135000">
+ <title>ประชากรกลุ่มเป้าหมาย แยกรายหน่วยบริการ ฐาน HDC</title>
+ <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">

@@ -25,7 +25,10 @@ function parse_(values, cols) {
     return o;
   });
 }
-function rows_(name) { return parse_(sheet_(name).getDataRange().getValues(), COLS[name]); }
+/* ค่าดิบของแท็บที่อ่านแล้วในคำขอนี้ ใช้ซ้ำได้จนกว่าจะเขียนหรือได้ล็อกใหม่ (ลดการอ่านชีตซ้ำ) */
+var memo_ = {};
+function raw_(name) { return memo_[name] || (memo_[name] = sheet_(name).getDataRange().getValues()); }
+function rows_(name) { return parse_(raw_(name), COLS[name]); }
 /** กันสูตรแทรกในชีต */
 function safe_(v) { v = String(v === undefined || v === null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
 function line_(o, cols) { return cols.map(function (k) { return safe_(o[k]); }); }
@@ -37,13 +40,22 @@ function put_(sh, cols, list) {
   sh.getRange(1, 1, list.length + 1, cols.length).setValues([cols].concat(list.map(function (o) { return line_(o, cols); })));
   if (before > list.length + 1) sh.getRange(list.length + 2, 1, before - list.length - 1, cols.length).clearContent();
 }
-function write_(name, list) { put_(sheet_(name), COLS[name], list); }
+function write_(name, list) { delete memo_[name]; put_(sheet_(name), COLS[name], list); }
 /** ต้องเรียกภายใต้ locked_ เท่านั้น */
-function saveUser_(u) { write_('USERS', rows_('USERS').map(function (x) { return x.email === u.email ? u : x; })); }
+function saveUser_(u) { // เขียนเฉพาะแถวของคนนั้น เวลาจึงไม่เพิ่มตามจำนวนสมาชิก
+  var raw = raw_('USERS'), i = 1;
+  while (i < raw.length && String(raw[i][0]) !== u.email) i++;
+  if (i === raw.length) return;
+  delete memo_.USERS;
+  sheet_('USERS').getRange(i + 1, 1, 1, COLS.USERS.length).setValues([line_(u, COLS.USERS)]);
+}
+/** ต่อท้ายหนึ่งแถว ไม่ต้องเขียนทั้งแท็บ */
+function append_(name, o) { delete memo_[name]; sheet_(name).appendRow(line_(o, COLS[name])); }
 function locked_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('busy');
-  try { return fn(); } finally { lock.releaseLock(); }
+  memo_ = {}; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 /** ประวัติ: เพิ่มอย่างเดียว ห้ามใส่รหัสผ่าน โทเคน หรือค่าลับ */
 function audit_(actor, action, target, site, detail) {

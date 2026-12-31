@@ -8,7 +8,7 @@ function staff_(token) {
 }
 function publicUser_(u, blocked) {
   return { email: u.email, first: u.first, last: u.last, position: u.position, org: u.org, status: u.status, created_at: u.created_at, approved_at: u.approved_at,
-    last_login: u.last_login, totp: !!u.totp, mode: u.totp_mode, sites: u.sites ? u.sites.split(',') : Object.keys(SITES), role: u.role, blocked: blocked };
+    last_login: u.last_login, totp: !!u.totp, mode: u.totp_mode, sites: openSites_(u), future: u.webs === '*', role: u.role, blocked: blocked };
 }
 function users_() {
   var list = rows_('USERS'), max = lockPolicy_().max, keys = list.map(function (u) { return failKey_(u.email); });
@@ -16,7 +16,8 @@ function users_() {
   return list.map(function (u, i) { return publicUser_(u, Number(counts[keys[i]] || 0) >= max); });
 }
 function policy_() { var p = lockPolicy_(); return { totp_required: totpRequired_(), lock_max: p.max, lock_minutes: p.minutes }; }
-function siteList_() { return Object.keys(SITES).map(function (k) { return { id: k, name: SITES[k].name, url: SITES[k].url, locked: !!SITES[k].locked, tabs: SITE_TABS[k] }; }); }
+/** ผู้ที่ไม่มีสิทธิ์ดูประวัติทั้งหมด (ผู้ดูแลเว็บ) เห็นเฉพาะประวัติเว็บ ไม่เห็นข้อมูลสมาชิก */
+function auditFor_(me) { var a = recentAudit_(); return can_(me, 'audit.view') ? a : a.filter(function (r) { return /^(site|web_\w+)$/.test(r[2]); }); }
 
 /** เลือกผู้ใช้จากอีเมล พร้อมกติกา: จัดการตัวเองไม่ได้ และเฉพาะเจ้าของระบบจัดการผู้ดูแลด้วยกันได้ */
 function pick_(users, emails, me, sensitive) {
@@ -39,11 +40,10 @@ function names_(list) { return list.map(function (u) { return u.email; }).join('
 var ADMIN_ACTIONS = {
   'admin.boot': { run: function (q, me) {
     var statuses = {}, error = '';
-    var seeUsers = can_(me, 'users.view'), seeSites = can_(me, 'sites.view'), audit = recentAudit_();
-    if (!can_(me, 'audit.view')) audit = audit.filter(function (r) { return r[2] === 'site'; }); // ผู้ดูแลเว็บเห็นเฉพาะประวัติเว็บ ไม่เห็นข้อมูลสมาชิก
+    var seeUsers = can_(me, 'users.view'), seeSites = can_(me, 'sites.view');
     if (seeSites) try { statuses = readStatuses_(); } catch (e) { error = 'อ่านสถานะเว็บจาก GitHub ไม่ได้'; console.error(e.message); }
     return ok_({ me: publicUser_(me, false), mode: mode_(), version: CMS_VERSION, users: seeUsers ? users_() : [], sites: siteList_(), statuses: statuses, status_error: error,
-      policy: policy_(), audit: audit, perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
+      policy: policy_(), audit: auditFor_(me), menu: readMenu_(), site_domains: setting_('SITE_DOMAINS'), perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
   } },
   'admin.users.action': { can: 'users.manage', run: function (q, me) {
     var run = USER_ACTIONS[has_(USER_ACTIONS, String(q.do)) ? q.do : ''];
@@ -58,19 +58,17 @@ var ADMIN_ACTIONS = {
   } },
   /** เพิ่มผู้ใช้โดยผู้ดูแล: ใช้งานได้ทันที รหัสชั่วคราวส่งเข้าอีเมลของเจ้าของบัญชีเท่านั้น */
   'admin.users.create': { can: 'users.manage', run: function (q, me) {
-    var u = profile_(q), all = Object.keys(SITES), wanted = [].concat(q.sites || []);
+    var u = profile_(q), list = wantedSites_(q);
     u.email = emailOf_(q.email);
     if (!u.email) throw new UserError_('อีเมลไม่ถูกต้อง');
-    var list = all.filter(function (k) { return wanted.indexOf(k) >= 0; });
-    if (!list.length) throw new UserError_('เลือกเว็บไซต์อย่างน้อยหนึ่งเว็บ');
     return locked_(function () {
       var users = rows_('USERS');
       if (users.some(function (x) { return x.email === u.email; })) throw new UserError_('อีเมลนี้มีบัญชีอยู่แล้ว');
       u.status = 'ACTIVE'; u.created_at = u.approved_at = stamp_(); u.origin = 'cms';
-      u.sites = list.length === all.length ? '' : list.join(',');
+      setSites_(u, list, q.future === true);
       users.push(u);
       write_('USERS', users);
-      var site = list.filter(function (k) { return !SITES[k].locked; })[0] || 'v2', sent = mode_() === 'live' && sendTemp_(users, u, site);
+      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site);
       if (sent) write_('USERS', users);
       audit_(me.email, 'create', u.email, '', sent ? 'ส่งรหัสชั่วคราวแล้ว' : 'ยังไม่ได้ส่งรหัส');
       return ok_({ users: users_(), sent: !!sent });
@@ -89,16 +87,14 @@ var ADMIN_ACTIONS = {
       return ok_({ users: users_() });
     });
   } },
-  /** เว็บที่ใช้ได้: เลือกครบทุกเว็บ = ไม่จำกัด */
+  /** เว็บที่ใช้ได้; future = รวมเว็บที่จะเพิ่มภายหลัง */
   'admin.users.sites': { can: 'users.manage', run: function (q, me) {
-    var all = Object.keys(SITES), wanted = [].concat(q.sites || []);
-    var list = all.filter(function (k) { return wanted.indexOf(k) >= 0; });
-    if (!list.length || wanted.some(function (k) { return all.indexOf(k) < 0; })) throw new UserError_('เลือกเว็บไซต์อย่างน้อยหนึ่งเว็บ');
+    var list = wantedSites_(q);
     return locked_(function () {
       var users = rows_('USERS'), picked = pick_(users, q.emails, me);
-      picked.forEach(function (u) { u.sites = list.length === all.length ? '' : list.join(','); });
+      picked.forEach(function (u) { setSites_(u, list, q.future === true); });
       write_('USERS', users);
-      audit_(me.email, 'sites', names_(picked), '', list.length === all.length ? 'ทุกเว็บ' : list.map(function (k) { return SITES[k].name; }).join(', '));
+      audit_(me.email, 'sites', names_(picked), '', q.future === true ? list.length + ' เว็บ และเว็บที่จะเพิ่มภายหลัง' : list.length + ' เว็บ: ' + list.map(function (k) { return SITES[k].name; }).join(', '));
       return ok_({ users: users_() });
     });
   } },
@@ -156,10 +152,21 @@ var ADMIN_ACTIONS = {
       return ok_({ policy: policy_(), users: users_() });
     });
   } },
+  'admin.menu.save': { can: 'menu.manage', run: function (q, me) { return saveMenu_(q, me); } },
+  'admin.webs.add': { can: 'webs.manage', run: function (q, me) { return addWebs_(q, me); } },
+  'admin.webs.edit': { can: 'webs.manage', run: function (q, me) { return editWeb_(q, me); } },
+  'admin.webs.state': { can: 'webs.manage', run: function (q, me) { return webState_(q, me); } },
+  'admin.webs.order': { can: 'webs.manage', run: function (q, me) { return orderWebs_(q, me); } },
+  'admin.webs.init': { can: 'webs.manage', run: function (q, me) {
+    var ids = [].concat(q.ids || []).map(String);
+    if (!ids.length || ids.some(function (k) { return !has_(SITES, k) || SITES[k].locked || SITES[k].archived; })) throw new UserError_('ไม่พบเว็บนี้');
+    return locked_(function () { initStatuses_(ids); return ok_({ statuses: readStatuses_() }); });
+  } },
+  'admin.sites.bulk': { can: 'sites.manage', run: function (q, me) { return bulkSites_(q, me); } },
   'admin.site.save': { can: 'sites.manage', run: function (q, me) { return saveSite_(q, me); } },
   /** เข้าดูเว็บในฐานะผู้ดูแล: รหัสใช้ครั้งเดียว อายุ 2 นาที */
   'admin.enter': { can: 'sites.enter', run: function (q, me) {
-    if (!has_(SITES, String(q.site)) || SITES[q.site].locked) throw new UserError_('เว็บนี้ระงับอยู่ หรือไม่รู้จักเว็บนี้');
+    if (!has_(SITES, String(q.site)) || SITES[q.site].locked || SITES[q.site].archived) throw new UserError_('เว็บนี้ระงับอยู่ หรือไม่รู้จักเว็บนี้');
     if (mode_() !== 'live') throw new UserError_('ใช้ได้หลังสลับระบบแล้ว ระหว่างคู่ขนานให้ใช้หน้าสมาชิกเดิม');
     var code = random_();
     CacheService.getScriptCache().put('enter:' + sha_(code), me.email, 120);
@@ -186,8 +193,7 @@ var USER_ACTIONS = {
     fresh.forEach(function (u) { u.status = 'ACTIVE'; u.approved_at = stamp_(); u.reset_hash = ''; u.reset_expires = ''; clearTemp_(u); });
     write_('USERS', users);
     fresh.forEach(function (u) {
-      var site = Object.keys(SITES).filter(function (k) { return !SITES[k].locked && allowed_(u, k); })[0];
-      mail_(u.email, 'บัญชีของคุณได้รับอนุมัติแล้ว', 'เข้าสู่ระบบได้ที่ ' + siteUrl_(site));
+      mail_(u.email, 'บัญชีของคุณได้รับอนุมัติแล้ว', 'เข้าสู่ระบบได้ที่ ' + siteUrl_(homeSite_(u)));
     });
   },
   disable: function (picked, users) {
@@ -216,7 +222,7 @@ var USER_ACTIONS = {
     if (u.status !== 'ACTIVE') throw new UserError_('ส่งได้เฉพาะบัญชีที่ใช้งานได้');
     if (mode_() !== 'live' && !u.role) throw new UserError_('โหมดคู่ขนานไม่ส่งอีเมลถึงสมาชิกจริง ให้ใช้หน้าสมาชิกเดิม');
     if (bump_('reset:' + sha_(u.email), 3600) > RESET_PER_HOUR) throw new UserError_('ส่งให้บัญชีนี้ครบจำนวนต่อชั่วโมงแล้ว');
-    var site = u.role ? CMS : Object.keys(SITES).filter(function (k) { return !SITES[k].locked && allowed_(u, k); })[0] || 'v2';
+    var site = u.role ? CMS : homeSite_(u);
     if (!sendTemp_(users, u, site)) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
     // ส่งอีเมลสำเร็จแล้วจึงยกเลิกรหัสเดิมและตัดการเข้าใช้ทุกเครื่อง
     u.hash = ''; u.reset_hash = ''; u.reset_expires = '';

@@ -8,25 +8,31 @@
  *   MODE               parallel (คู่ขนาน) | live (ใช้จริง) | frozen (หยุดรับการแก้ไขชั่วคราว)
  */
 var APP_NAME = 'Dashboard HEALTH CHECKUP 2570 อำเภอแม่สะเรียง'; // ชื่อในอีเมล คงตามระบบเดิม
-var CMS_VERSION = '1.0.0';
+var CMS_VERSION = '1.1.0';
 var DEFAULTS = {
   CMS_WEB_URL: 'https://cms-v1.datamindsets.net/',
   STATUS_REPO: 'tvpwork-dotcom/health-checkup-2570',
   STATUS_BRANCH: 'main',
   SANDBOX_REPO: 'tvpwork-dotcom/cms-v1',
-  SANDBOX_BRANCH: 'main'
+  SANDBOX_BRANCH: 'main',
+  SITE_DOMAINS: 'datamindsets.net' // โดเมนที่ผู้ดูแลระบบเพิ่มเว็บได้ (คั่นด้วยจุลภาค) เจ้าของระบบใช้โดเมนอื่นได้
 };
-/* เว็บที่ใช้ระบบสมาชิกชุดนี้ (รหัสเดิม) และชื่อไฟล์สถานะเดิมของแต่ละเว็บ; locked = ระงับอยู่ ห้ามแก้จาก CMS */
-var SITES = {
-  province: { name: 'จังหวัดแม่ฮ่องสอน', url: 'https://health-checkup-mhs70.datamindsets.net/', file: 'site-status-province.json' },
-  v2: { name: 'แม่สะเรียง Version2', url: 'https://health-checkup-mrh70-v2.datamindsets.net/', file: 'site-status-maesariang-v2.json' },
-  statement: { name: 'ชดเชย-stm-uc-mhs-v1', url: 'https://mishosp-stm-uc-mrh.datamindsets.net/', file: 'site-status-statement.json' },
-  v1: { name: 'แม่สะเรียง Version1', url: 'https://health-checkup-mrh70.datamindsets.net/', file: 'site-status-maesariang.json', locked: true }
+/* เว็บเดิม 4 เว็บ: ค่าเริ่มต้นของทะเบียนเว็บ (แท็บ WEBS) รหัสและชื่อไฟล์สถานะห้ามเปลี่ยน; locked = ระงับอยู่ ห้ามแก้จาก CMS
+ * เว็บอื่นเพิ่มจากหน้า "ทะเบียนเว็บ" ไม่ต้องแก้โค้ด */
+var BASE_SITES = {
+  province: { name: 'จังหวัดแม่ฮ่องสอน', url: 'https://health-checkup-mhs70.datamindsets.net/', file: 'site-status-province.json', category: 'ตรวจสุขภาพ', icon: 'map', color: 'blue' },
+  v2: { name: 'แม่สะเรียง Version2', url: 'https://health-checkup-mrh70-v2.datamindsets.net/', file: 'site-status-maesariang-v2.json', category: 'ตรวจสุขภาพ', icon: 'hospital', color: 'green' },
+  statement: { name: 'ชดเชย-stm-uc-mhs-v1', url: 'https://mishosp-stm-uc-mrh.datamindsets.net/', file: 'site-status-statement.json', category: 'การเงินและชดเชย', icon: 'money', color: 'orange' },
+  v1: { name: 'แม่สะเรียง Version1', url: 'https://health-checkup-mrh70.datamindsets.net/', file: 'site-status-maesariang.json', category: 'ตรวจสุขภาพ', icon: 'pause', color: 'gray', locked: true }
 };
+var SITES = BASE_SITES; // loadSites_() แทนด้วยทะเบียนจริงทุกคำขอ
+var MAX_SITES = 300, MAX_TABS = 200, SITE_COLORS = ['blue', 'violet', 'pink', 'green', 'teal', 'orange', 'amber', 'red', 'indigo', 'gray'];
 /* คอลัมน์ของระบบสมาชิกเดิม ห้ามสลับลำดับ เพราะใช้นำเข้าและส่งกลับตอนย้อนระบบ */
 var LEGACY_USER_COLS = ['email', 'first', 'last', 'position', 'org', 'status', 'salt', 'hash', 'created_at', 'approved_at', 'reset_hash', 'reset_expires', 'totp', 'totp_pending', 'totp_last', 'totp_mode', 'sites', 'temp_salt', 'temp_hash', 'temp_expires'];
 var COLS = {
-  USERS: LEGACY_USER_COLS.concat(['role', 'last_login', 'origin']),
+  USERS: LEGACY_USER_COLS.concat(['role', 'last_login', 'origin', 'webs']), // webs = เว็บที่เพิ่มใหม่ซึ่งเข้าได้ (* = ทุกเว็บรวมที่จะเพิ่มภายหลัง) ส่วน sites เป็นของเว็บเดิม
+  WEBS: ['id', 'name', 'url', 'category', 'icon', 'color', 'state', 'tabs', 'created_at', 'updated_at'],
+  CONFIG: ['key', 'value'],
   SESSIONS: ['token_hash', 'email', 'expires', 'site'],
   AUDIT: ['at', 'actor', 'action', 'target', 'site', 'detail']
 };
@@ -34,11 +40,13 @@ var COLS = {
 var PERMS = {
   'users.view': 'ดูรายชื่อผู้ใช้', 'users.manage': 'เพิ่ม อนุมัติ แก้ไข ปิด และลบสมาชิก',
   'sites.view': 'ดูสถานะเว็บและแท็บ', 'sites.manage': 'เปิด-ปิดเว็บและตั้งสิทธิ์แท็บ', 'sites.enter': 'เข้าดูเว็บในฐานะผู้ดูแล',
+  'webs.manage': 'เพิ่ม แก้ไข และเก็บเว็บเข้าคลัง',
+  'menu.manage': 'จัดการเมนูซ้าย',
   'audit.view': 'ดูประวัติทั้งหมด', 'roles.manage': 'กำหนดระดับผู้ใช้ และจัดการบัญชีผู้ดูแล', 'policy.manage': 'แก้นโยบายความปลอดภัย', 'system.manage': 'ย้าย นำเข้า และสำรองข้อมูล'
 };
 var ROLES = {
   owner: { name: 'เจ้าของระบบ', about: 'รับผิดชอบทั้งระบบ', can: Object.keys(PERMS) },
-  admin: { name: 'ผู้ดูแลระบบ', about: 'ดูแลทั้งสมาชิกและเว็บไซต์', can: ['users.view', 'users.manage', 'sites.view', 'sites.manage', 'sites.enter', 'audit.view'] },
+  admin: { name: 'ผู้ดูแลระบบ', about: 'ดูแลทั้งสมาชิกและเว็บไซต์', can: ['users.view', 'users.manage', 'sites.view', 'sites.manage', 'sites.enter', 'webs.manage', 'menu.manage', 'audit.view'] },
   user_admin: { name: 'ผู้ดูแลผู้ใช้', about: 'ดูแลสมาชิกอย่างเดียว', can: ['users.view', 'users.manage', 'audit.view'] },
   site_admin: { name: 'ผู้ดูแลเว็บ', about: 'ดูแลเว็บและแท็บอย่างเดียว ไม่เห็นรายชื่อสมาชิก', can: ['sites.view', 'sites.manage', 'sites.enter'] },
   auditor: { name: 'ผู้ตรวจสอบ', about: 'ดูได้ทุกส่วน แต่แก้ไม่ได้', can: ['users.view', 'sites.view', 'audit.view'] }

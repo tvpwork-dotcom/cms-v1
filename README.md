@@ -8,7 +8,8 @@
 | `frontend/` | หน้าเว็บ (GitHub Pages) |
 | `backend/cms/` | Apps Script ของ CMS ไฟล์สำหรับวางคือ `dist/Code.gs` |
 | `backend/legacy/` | ไฟล์สำหรับวางในหลังบ้านเดิมตอนสลับ |
-| `docs/` | ติดตั้ง ทดสอบ สลับ ย้อนกลับ และต่อเว็บใหม่ |
+| `docs/` | ติดตั้ง ทดสอบ สลับ ย้อนกลับ ต่อเว็บใหม่ และย้ายเว็บเดิม |
+| `migration/old-sites/` | ไฟล์แก้ของเว็บเดิม 4 เว็บ ใช้หลังสลับระบบ |
 | `tests/` | ชุดทดสอบด้วยข้อมูลจำลอง |
 
 ```
@@ -16,7 +17,8 @@ npm ci
 npm run demo      # ลองใช้ด้วยข้อมูลจำลองที่ http://localhost:8787
 npm test          # หลังบ้าน
 npm run test:ui   # หน้าเว็บ ต้องมี Chrome
-npm run build     # รวมไฟล์หลังบ้านเป็น dist/Code.gs
+npm run test:connect # โค้ดเชื่อมเว็บ connect.js
+npm run build     # สร้าง dist/Code.gs และ frontend/connect.js
 ```
 
 ห้ามใส่ PEPPER, token, อีเมลจริง หรือข้อมูลสมาชิกใน repo นี้

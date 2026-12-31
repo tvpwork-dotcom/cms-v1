@@ -24,7 +24,7 @@ function importLegacy_() {
   var list = legacy.map(function (l) {
     var c = mine[l.email] || {};
     seen[l.email] = true;
-    l.role = c.role || ''; l.last_login = c.last_login || ''; l.origin = 'legacy';
+    l.role = c.role || ''; l.last_login = c.last_login || ''; l.webs = c.webs || ''; l.origin = 'legacy';
     if (c.totp && c.totp === l.totp && Number(c.totp_last || 0) > Number(l.totp_last || 0)) l.totp_last = c.totp_last; // รหัสที่ใช้แล้วใช้ซ้ำไม่ได้
     return l;
   });

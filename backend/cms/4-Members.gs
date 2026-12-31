@@ -12,16 +12,18 @@ function fullName_(u) { return (u.first + ' ' + u.last).trim(); }
 /** เว็บที่สมาชิกใช้ได้ (sites ว่าง = ทุกเว็บ); หน้าหลังบ้านนี้เข้าได้เฉพาะผู้มีบทบาทผู้ดูแล */
 function allowed_(u, site) {
   if (site === CMS) return has_(ROLES, u.role);
-  return !u.sites || (!!site && u.sites.split(',').indexOf(site) >= 0);
+  if (has_(SITES, site)) return !SITES[site].archived && granted_(u, site);
+  return !u.sites; // ไม่ระบุเว็บ: เหมือนระบบเดิม
 }
 function newSession_(email, site) {
   var token = random_();
-  var list = rows_('SESSIONS').filter(function (s) { return Number(s.expires) > now_(); });
-  list.push({ token_hash: sha_(token), email: email, expires: String(now_() + (site === CMS ? CMS_SESSION_MS : SESSION_MS)), site: site || '' });
-  write_('SESSIONS', list);
+  var all = rows_('SESSIONS'), live = all.filter(function (s) { return Number(s.expires) > now_(); });
+  if (all.length - live.length >= 50) write_('SESSIONS', live); // ล้างที่หมดอายุเป็นครั้งคราว
+  append_('SESSIONS', { token_hash: sha_(token), email: email, expires: String(now_() + (site === CMS ? CMS_SESSION_MS : SESSION_MS)), site: site || '' });
   return token;
 }
 function dropSessions_(email, keepHash) {
+  forgetWho_();
   write_('SESSIONS', rows_('SESSIONS').filter(function (s) { return (s.email !== email && s.email !== 'admin:' + email) || s.token_hash === keepHash; }));
 }
 function session_(token) {
@@ -56,6 +58,14 @@ function secured_(q, fn, skipPassword) {
     return out;
   });
 }
+
+/* เลขรุ่นของคำตอบ whoami: เปลี่ยนเลข = คำตอบที่จำไว้ทั้งหมดใช้ไม่ได้ */
+function whoEpoch_() {
+  var c = CacheService.getScriptCache(), v = c.get('whoEpoch');
+  if (!v) { v = random_().slice(0, 12); c.put('whoEpoch', v, 21600); }
+  return v;
+}
+function forgetWho_() { clear_('whoEpoch'); }
 
 var ACTIONS = {
   ping: function () { return ok_({ mode: mode_(), version: CMS_VERSION }); },
@@ -155,14 +165,21 @@ var ACTIONS = {
   },
   logout: function (q) {
     var h = sha_(String(q.session || ''));
+    forgetWho_();
     return locked_(function () { write_('SESSIONS', rows_('SESSIONS').filter(function (s) { return s.token_hash !== h; })); return ok_(); });
   },
+  /** เว็บถามทุกครั้งที่เปิดหน้า: จำคำตอบที่ผ่านไว้ 5 นาที และทิ้งทันทีเมื่อมีการแก้สิทธิ์ ปิดบัญชี หรือออกจากระบบ */
   whoami: function (q) {
+    var cache = CacheService.getScriptCache(), key = 'who:' + whoEpoch_() + ':' + sha_(String(q.session || '') + '|' + String(q.site || ''));
+    var saved = JSON.parse(cache.get(key) || 'null');
+    if (saved && saved.until > now_()) return saved.reply;
     var u = sessionUser_(q.session);
     if (!u) return no_(MSG.session, { auth: false });
     var site = q.site ? siteKey_(q.site) : '';
     if (q.site && (!site || !allowed_(u, site))) return no_(MSG.denied);
-    return ok_({ admin: !!u.admin, totp: !!u.totp, name: fullName_(u), site: site });
+    var reply = ok_({ admin: !!u.admin, totp: !!u.totp, name: fullName_(u), site: site });
+    cache.put(key, JSON.stringify({ until: Number(session_(q.session).expires), reply: reply }), 300);
+    return reply;
   },
   forgot: function (q) {
     var email = emailOf_(q.email);

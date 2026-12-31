@@ -9,14 +9,17 @@ function handle_(q, size) {
   var name = String(q.action), admin = has_(ADMIN_ACTIONS, name) ? ADMIN_ACTIONS[name] : null;
   if (!admin && (!has_(ACTIONS, name) || size > 4000)) throw new Error('bad action');
   if (mode_() === 'frozen' && FROZEN_OK.indexOf(name) < 0) return no_(MSG.frozen);
+  loadSites_(!!admin);
   if (!admin) return ACTIONS[name](q);
   var me = staff_(q.session);
   if (!me) return no_(MSG.session, { auth: false });
   if (admin.can && !can_(me, admin.can)) return no_('บทบาทของคุณไม่มีสิทธิ์ทำรายการนี้');
-  return admin.run(q, me);
+  if (name === 'admin.boot') return admin.run(q, me);
+  try { return admin.run(q, me); } finally { forgetWho_(); } // สิทธิ์หรือเว็บอาจเปลี่ยน
 }
 function doPost(e) {
   var out;
+  memo_ = {};
   try {
     var body = e && e.postData && e.postData.contents;
     if (!body || body.length > 60000) throw new Error('bad request');

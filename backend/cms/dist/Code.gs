@@ -9,25 +9,31 @@
  *   MODE               parallel (คู่ขนาน) | live (ใช้จริง) | frozen (หยุดรับการแก้ไขชั่วคราว)
  */
 var APP_NAME = 'Dashboard HEALTH CHECKUP 2570 อำเภอแม่สะเรียง'; // ชื่อในอีเมล คงตามระบบเดิม
-var CMS_VERSION = '1.0.0';
+var CMS_VERSION = '1.1.0';
 var DEFAULTS = {
   CMS_WEB_URL: 'https://cms-v1.datamindsets.net/',
   STATUS_REPO: 'tvpwork-dotcom/health-checkup-2570',
   STATUS_BRANCH: 'main',
   SANDBOX_REPO: 'tvpwork-dotcom/cms-v1',
-  SANDBOX_BRANCH: 'main'
+  SANDBOX_BRANCH: 'main',
+  SITE_DOMAINS: 'datamindsets.net' // โดเมนที่ผู้ดูแลระบบเพิ่มเว็บได้ (คั่นด้วยจุลภาค) เจ้าของระบบใช้โดเมนอื่นได้
 };
-/* เว็บที่ใช้ระบบสมาชิกชุดนี้ (รหัสเดิม) และชื่อไฟล์สถานะเดิมของแต่ละเว็บ; locked = ระงับอยู่ ห้ามแก้จาก CMS */
-var SITES = {
-  province: { name: 'จังหวัดแม่ฮ่องสอน', url: 'https://health-checkup-mhs70.datamindsets.net/', file: 'site-status-province.json' },
-  v2: { name: 'แม่สะเรียง Version2', url: 'https://health-checkup-mrh70-v2.datamindsets.net/', file: 'site-status-maesariang-v2.json' },
-  statement: { name: 'ชดเชย-stm-uc-mhs-v1', url: 'https://mishosp-stm-uc-mrh.datamindsets.net/', file: 'site-status-statement.json' },
-  v1: { name: 'แม่สะเรียง Version1', url: 'https://health-checkup-mrh70.datamindsets.net/', file: 'site-status-maesariang.json', locked: true }
+/* เว็บเดิม 4 เว็บ: ค่าเริ่มต้นของทะเบียนเว็บ (แท็บ WEBS) รหัสและชื่อไฟล์สถานะห้ามเปลี่ยน; locked = ระงับอยู่ ห้ามแก้จาก CMS
+ * เว็บอื่นเพิ่มจากหน้า "ทะเบียนเว็บ" ไม่ต้องแก้โค้ด */
+var BASE_SITES = {
+  province: { name: 'จังหวัดแม่ฮ่องสอน', url: 'https://health-checkup-mhs70.datamindsets.net/', file: 'site-status-province.json', category: 'ตรวจสุขภาพ', icon: 'map', color: 'blue' },
+  v2: { name: 'แม่สะเรียง Version2', url: 'https://health-checkup-mrh70-v2.datamindsets.net/', file: 'site-status-maesariang-v2.json', category: 'ตรวจสุขภาพ', icon: 'hospital', color: 'green' },
+  statement: { name: 'ชดเชย-stm-uc-mhs-v1', url: 'https://mishosp-stm-uc-mrh.datamindsets.net/', file: 'site-status-statement.json', category: 'การเงินและชดเชย', icon: 'money', color: 'orange' },
+  v1: { name: 'แม่สะเรียง Version1', url: 'https://health-checkup-mrh70.datamindsets.net/', file: 'site-status-maesariang.json', category: 'ตรวจสุขภาพ', icon: 'pause', color: 'gray', locked: true }
 };
+var SITES = BASE_SITES; // loadSites_() แทนด้วยทะเบียนจริงทุกคำขอ
+var MAX_SITES = 300, MAX_TABS = 200, SITE_COLORS = ['blue', 'violet', 'pink', 'green', 'teal', 'orange', 'amber', 'red', 'indigo', 'gray'];
 /* คอลัมน์ของระบบสมาชิกเดิม ห้ามสลับลำดับ เพราะใช้นำเข้าและส่งกลับตอนย้อนระบบ */
 var LEGACY_USER_COLS = ['email', 'first', 'last', 'position', 'org', 'status', 'salt', 'hash', 'created_at', 'approved_at', 'reset_hash', 'reset_expires', 'totp', 'totp_pending', 'totp_last', 'totp_mode', 'sites', 'temp_salt', 'temp_hash', 'temp_expires'];
 var COLS = {
-  USERS: LEGACY_USER_COLS.concat(['role', 'last_login', 'origin']),
+  USERS: LEGACY_USER_COLS.concat(['role', 'last_login', 'origin', 'webs']), // webs = เว็บที่เพิ่มใหม่ซึ่งเข้าได้ (* = ทุกเว็บรวมที่จะเพิ่มภายหลัง) ส่วน sites เป็นของเว็บเดิม
+  WEBS: ['id', 'name', 'url', 'category', 'icon', 'color', 'state', 'tabs', 'created_at', 'updated_at'],
+  CONFIG: ['key', 'value'],
   SESSIONS: ['token_hash', 'email', 'expires', 'site'],
   AUDIT: ['at', 'actor', 'action', 'target', 'site', 'detail']
 };
@@ -35,11 +41,13 @@ var COLS = {
 var PERMS = {
   'users.view': 'ดูรายชื่อผู้ใช้', 'users.manage': 'เพิ่ม อนุมัติ แก้ไข ปิด และลบสมาชิก',
   'sites.view': 'ดูสถานะเว็บและแท็บ', 'sites.manage': 'เปิด-ปิดเว็บและตั้งสิทธิ์แท็บ', 'sites.enter': 'เข้าดูเว็บในฐานะผู้ดูแล',
+  'webs.manage': 'เพิ่ม แก้ไข และเก็บเว็บเข้าคลัง',
+  'menu.manage': 'จัดการเมนูซ้าย',
   'audit.view': 'ดูประวัติทั้งหมด', 'roles.manage': 'กำหนดระดับผู้ใช้ และจัดการบัญชีผู้ดูแล', 'policy.manage': 'แก้นโยบายความปลอดภัย', 'system.manage': 'ย้าย นำเข้า และสำรองข้อมูล'
 };
 var ROLES = {
   owner: { name: 'เจ้าของระบบ', about: 'รับผิดชอบทั้งระบบ', can: Object.keys(PERMS) },
-  admin: { name: 'ผู้ดูแลระบบ', about: 'ดูแลทั้งสมาชิกและเว็บไซต์', can: ['users.view', 'users.manage', 'sites.view', 'sites.manage', 'sites.enter', 'audit.view'] },
+  admin: { name: 'ผู้ดูแลระบบ', about: 'ดูแลทั้งสมาชิกและเว็บไซต์', can: ['users.view', 'users.manage', 'sites.view', 'sites.manage', 'sites.enter', 'webs.manage', 'menu.manage', 'audit.view'] },
   user_admin: { name: 'ผู้ดูแลผู้ใช้', about: 'ดูแลสมาชิกอย่างเดียว', can: ['users.view', 'users.manage', 'audit.view'] },
   site_admin: { name: 'ผู้ดูแลเว็บ', about: 'ดูแลเว็บและแท็บอย่างเดียว ไม่เห็นรายชื่อสมาชิก', can: ['sites.view', 'sites.manage', 'sites.enter'] },
   auditor: { name: 'ผู้ตรวจสอบ', about: 'ดูได้ทุกส่วน แต่แก้ไม่ได้', can: ['users.view', 'sites.view', 'audit.view'] }
@@ -117,7 +125,10 @@ function parse_(values, cols) {
     return o;
   });
 }
-function rows_(name) { return parse_(sheet_(name).getDataRange().getValues(), COLS[name]); }
+/* ค่าดิบของแท็บที่อ่านแล้วในคำขอนี้ ใช้ซ้ำได้จนกว่าจะเขียนหรือได้ล็อกใหม่ (ลดการอ่านชีตซ้ำ) */
+var memo_ = {};
+function raw_(name) { return memo_[name] || (memo_[name] = sheet_(name).getDataRange().getValues()); }
+function rows_(name) { return parse_(raw_(name), COLS[name]); }
 /** กันสูตรแทรกในชีต */
 function safe_(v) { v = String(v === undefined || v === null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
 function line_(o, cols) { return cols.map(function (k) { return safe_(o[k]); }); }
@@ -129,13 +140,22 @@ function put_(sh, cols, list) {
   sh.getRange(1, 1, list.length + 1, cols.length).setValues([cols].concat(list.map(function (o) { return line_(o, cols); })));
   if (before > list.length + 1) sh.getRange(list.length + 2, 1, before - list.length - 1, cols.length).clearContent();
 }
-function write_(name, list) { put_(sheet_(name), COLS[name], list); }
+function write_(name, list) { delete memo_[name]; put_(sheet_(name), COLS[name], list); }
 /** ต้องเรียกภายใต้ locked_ เท่านั้น */
-function saveUser_(u) { write_('USERS', rows_('USERS').map(function (x) { return x.email === u.email ? u : x; })); }
+function saveUser_(u) { // เขียนเฉพาะแถวของคนนั้น เวลาจึงไม่เพิ่มตามจำนวนสมาชิก
+  var raw = raw_('USERS'), i = 1;
+  while (i < raw.length && String(raw[i][0]) !== u.email) i++;
+  if (i === raw.length) return;
+  delete memo_.USERS;
+  sheet_('USERS').getRange(i + 1, 1, 1, COLS.USERS.length).setValues([line_(u, COLS.USERS)]);
+}
+/** ต่อท้ายหนึ่งแถว ไม่ต้องเขียนทั้งแท็บ */
+function append_(name, o) { delete memo_[name]; sheet_(name).appendRow(line_(o, COLS[name])); }
 function locked_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('busy');
-  try { return fn(); } finally { lock.releaseLock(); }
+  memo_ = {}; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 /** ประวัติ: เพิ่มอย่างเดียว ห้ามใส่รหัสผ่าน โทเคน หรือค่าลับ */
 function audit_(actor, action, target, site, detail) {
@@ -310,16 +330,18 @@ function fullName_(u) { return (u.first + ' ' + u.last).trim(); }
 /** เว็บที่สมาชิกใช้ได้ (sites ว่าง = ทุกเว็บ); หน้าหลังบ้านนี้เข้าได้เฉพาะผู้มีบทบาทผู้ดูแล */
 function allowed_(u, site) {
   if (site === CMS) return has_(ROLES, u.role);
-  return !u.sites || (!!site && u.sites.split(',').indexOf(site) >= 0);
+  if (has_(SITES, site)) return !SITES[site].archived && granted_(u, site);
+  return !u.sites; // ไม่ระบุเว็บ: เหมือนระบบเดิม
 }
 function newSession_(email, site) {
   var token = random_();
-  var list = rows_('SESSIONS').filter(function (s) { return Number(s.expires) > now_(); });
-  list.push({ token_hash: sha_(token), email: email, expires: String(now_() + (site === CMS ? CMS_SESSION_MS : SESSION_MS)), site: site || '' });
-  write_('SESSIONS', list);
+  var all = rows_('SESSIONS'), live = all.filter(function (s) { return Number(s.expires) > now_(); });
+  if (all.length - live.length >= 50) write_('SESSIONS', live); // ล้างที่หมดอายุเป็นครั้งคราว
+  append_('SESSIONS', { token_hash: sha_(token), email: email, expires: String(now_() + (site === CMS ? CMS_SESSION_MS : SESSION_MS)), site: site || '' });
   return token;
 }
 function dropSessions_(email, keepHash) {
+  forgetWho_();
   write_('SESSIONS', rows_('SESSIONS').filter(function (s) { return (s.email !== email && s.email !== 'admin:' + email) || s.token_hash === keepHash; }));
 }
 function session_(token) {
@@ -354,6 +376,14 @@ function secured_(q, fn, skipPassword) {
     return out;
   });
 }
+
+/* เลขรุ่นของคำตอบ whoami: เปลี่ยนเลข = คำตอบที่จำไว้ทั้งหมดใช้ไม่ได้ */
+function whoEpoch_() {
+  var c = CacheService.getScriptCache(), v = c.get('whoEpoch');
+  if (!v) { v = random_().slice(0, 12); c.put('whoEpoch', v, 21600); }
+  return v;
+}
+function forgetWho_() { clear_('whoEpoch'); }
 
 var ACTIONS = {
   ping: function () { return ok_({ mode: mode_(), version: CMS_VERSION }); },
@@ -453,14 +483,21 @@ var ACTIONS = {
   },
   logout: function (q) {
     var h = sha_(String(q.session || ''));
+    forgetWho_();
     return locked_(function () { write_('SESSIONS', rows_('SESSIONS').filter(function (s) { return s.token_hash !== h; })); return ok_(); });
   },
+  /** เว็บถามทุกครั้งที่เปิดหน้า: จำคำตอบที่ผ่านไว้ 5 นาที และทิ้งทันทีเมื่อมีการแก้สิทธิ์ ปิดบัญชี หรือออกจากระบบ */
   whoami: function (q) {
+    var cache = CacheService.getScriptCache(), key = 'who:' + whoEpoch_() + ':' + sha_(String(q.session || '') + '|' + String(q.site || ''));
+    var saved = JSON.parse(cache.get(key) || 'null');
+    if (saved && saved.until > now_()) return saved.reply;
     var u = sessionUser_(q.session);
     if (!u) return no_(MSG.session, { auth: false });
     var site = q.site ? siteKey_(q.site) : '';
     if (q.site && (!site || !allowed_(u, site))) return no_(MSG.denied);
-    return ok_({ admin: !!u.admin, totp: !!u.totp, name: fullName_(u), site: site });
+    var reply = ok_({ admin: !!u.admin, totp: !!u.totp, name: fullName_(u), site: site });
+    cache.put(key, JSON.stringify({ until: Number(session_(q.session).expires), reply: reply }), 300);
+    return reply;
   },
   forgot: function (q) {
     var email = emailOf_(q.email);
@@ -557,7 +594,7 @@ function staff_(token) {
 }
 function publicUser_(u, blocked) {
   return { email: u.email, first: u.first, last: u.last, position: u.position, org: u.org, status: u.status, created_at: u.created_at, approved_at: u.approved_at,
-    last_login: u.last_login, totp: !!u.totp, mode: u.totp_mode, sites: u.sites ? u.sites.split(',') : Object.keys(SITES), role: u.role, blocked: blocked };
+    last_login: u.last_login, totp: !!u.totp, mode: u.totp_mode, sites: openSites_(u), future: u.webs === '*', role: u.role, blocked: blocked };
 }
 function users_() {
   var list = rows_('USERS'), max = lockPolicy_().max, keys = list.map(function (u) { return failKey_(u.email); });
@@ -565,7 +602,8 @@ function users_() {
   return list.map(function (u, i) { return publicUser_(u, Number(counts[keys[i]] || 0) >= max); });
 }
 function policy_() { var p = lockPolicy_(); return { totp_required: totpRequired_(), lock_max: p.max, lock_minutes: p.minutes }; }
-function siteList_() { return Object.keys(SITES).map(function (k) { return { id: k, name: SITES[k].name, url: SITES[k].url, locked: !!SITES[k].locked, tabs: SITE_TABS[k] }; }); }
+/** ผู้ที่ไม่มีสิทธิ์ดูประวัติทั้งหมด (ผู้ดูแลเว็บ) เห็นเฉพาะประวัติเว็บ ไม่เห็นข้อมูลสมาชิก */
+function auditFor_(me) { var a = recentAudit_(); return can_(me, 'audit.view') ? a : a.filter(function (r) { return /^(site|web_\w+)$/.test(r[2]); }); }
 
 /** เลือกผู้ใช้จากอีเมล พร้อมกติกา: จัดการตัวเองไม่ได้ และเฉพาะเจ้าของระบบจัดการผู้ดูแลด้วยกันได้ */
 function pick_(users, emails, me, sensitive) {
@@ -588,11 +626,10 @@ function names_(list) { return list.map(function (u) { return u.email; }).join('
 var ADMIN_ACTIONS = {
   'admin.boot': { run: function (q, me) {
     var statuses = {}, error = '';
-    var seeUsers = can_(me, 'users.view'), seeSites = can_(me, 'sites.view'), audit = recentAudit_();
-    if (!can_(me, 'audit.view')) audit = audit.filter(function (r) { return r[2] === 'site'; }); // ผู้ดูแลเว็บเห็นเฉพาะประวัติเว็บ ไม่เห็นข้อมูลสมาชิก
+    var seeUsers = can_(me, 'users.view'), seeSites = can_(me, 'sites.view');
     if (seeSites) try { statuses = readStatuses_(); } catch (e) { error = 'อ่านสถานะเว็บจาก GitHub ไม่ได้'; console.error(e.message); }
     return ok_({ me: publicUser_(me, false), mode: mode_(), version: CMS_VERSION, users: seeUsers ? users_() : [], sites: siteList_(), statuses: statuses, status_error: error,
-      policy: policy_(), audit: audit, perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
+      policy: policy_(), audit: auditFor_(me), menu: readMenu_(), site_domains: setting_('SITE_DOMAINS'), perms: PERMS, levels: ROLES, ready: { github: !!setting_('GITHUB_TOKEN'), legacy: !!setting_('LEGACY_SHEET_ID') } });
   } },
   'admin.users.action': { can: 'users.manage', run: function (q, me) {
     var run = USER_ACTIONS[has_(USER_ACTIONS, String(q.do)) ? q.do : ''];
@@ -607,19 +644,17 @@ var ADMIN_ACTIONS = {
   } },
   /** เพิ่มผู้ใช้โดยผู้ดูแล: ใช้งานได้ทันที รหัสชั่วคราวส่งเข้าอีเมลของเจ้าของบัญชีเท่านั้น */
   'admin.users.create': { can: 'users.manage', run: function (q, me) {
-    var u = profile_(q), all = Object.keys(SITES), wanted = [].concat(q.sites || []);
+    var u = profile_(q), list = wantedSites_(q);
     u.email = emailOf_(q.email);
     if (!u.email) throw new UserError_('อีเมลไม่ถูกต้อง');
-    var list = all.filter(function (k) { return wanted.indexOf(k) >= 0; });
-    if (!list.length) throw new UserError_('เลือกเว็บไซต์อย่างน้อยหนึ่งเว็บ');
     return locked_(function () {
       var users = rows_('USERS');
       if (users.some(function (x) { return x.email === u.email; })) throw new UserError_('อีเมลนี้มีบัญชีอยู่แล้ว');
       u.status = 'ACTIVE'; u.created_at = u.approved_at = stamp_(); u.origin = 'cms';
-      u.sites = list.length === all.length ? '' : list.join(',');
+      setSites_(u, list, q.future === true);
       users.push(u);
       write_('USERS', users);
-      var site = list.filter(function (k) { return !SITES[k].locked; })[0] || 'v2', sent = mode_() === 'live' && sendTemp_(users, u, site);
+      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site);
       if (sent) write_('USERS', users);
       audit_(me.email, 'create', u.email, '', sent ? 'ส่งรหัสชั่วคราวแล้ว' : 'ยังไม่ได้ส่งรหัส');
       return ok_({ users: users_(), sent: !!sent });
@@ -638,16 +673,14 @@ var ADMIN_ACTIONS = {
       return ok_({ users: users_() });
     });
   } },
-  /** เว็บที่ใช้ได้: เลือกครบทุกเว็บ = ไม่จำกัด */
+  /** เว็บที่ใช้ได้; future = รวมเว็บที่จะเพิ่มภายหลัง */
   'admin.users.sites': { can: 'users.manage', run: function (q, me) {
-    var all = Object.keys(SITES), wanted = [].concat(q.sites || []);
-    var list = all.filter(function (k) { return wanted.indexOf(k) >= 0; });
-    if (!list.length || wanted.some(function (k) { return all.indexOf(k) < 0; })) throw new UserError_('เลือกเว็บไซต์อย่างน้อยหนึ่งเว็บ');
+    var list = wantedSites_(q);
     return locked_(function () {
       var users = rows_('USERS'), picked = pick_(users, q.emails, me);
-      picked.forEach(function (u) { u.sites = list.length === all.length ? '' : list.join(','); });
+      picked.forEach(function (u) { setSites_(u, list, q.future === true); });
       write_('USERS', users);
-      audit_(me.email, 'sites', names_(picked), '', list.length === all.length ? 'ทุกเว็บ' : list.map(function (k) { return SITES[k].name; }).join(', '));
+      audit_(me.email, 'sites', names_(picked), '', q.future === true ? list.length + ' เว็บ และเว็บที่จะเพิ่มภายหลัง' : list.length + ' เว็บ: ' + list.map(function (k) { return SITES[k].name; }).join(', '));
       return ok_({ users: users_() });
     });
   } },
@@ -705,10 +738,21 @@ var ADMIN_ACTIONS = {
       return ok_({ policy: policy_(), users: users_() });
     });
   } },
+  'admin.menu.save': { can: 'menu.manage', run: function (q, me) { return saveMenu_(q, me); } },
+  'admin.webs.add': { can: 'webs.manage', run: function (q, me) { return addWebs_(q, me); } },
+  'admin.webs.edit': { can: 'webs.manage', run: function (q, me) { return editWeb_(q, me); } },
+  'admin.webs.state': { can: 'webs.manage', run: function (q, me) { return webState_(q, me); } },
+  'admin.webs.order': { can: 'webs.manage', run: function (q, me) { return orderWebs_(q, me); } },
+  'admin.webs.init': { can: 'webs.manage', run: function (q, me) {
+    var ids = [].concat(q.ids || []).map(String);
+    if (!ids.length || ids.some(function (k) { return !has_(SITES, k) || SITES[k].locked || SITES[k].archived; })) throw new UserError_('ไม่พบเว็บนี้');
+    return locked_(function () { initStatuses_(ids); return ok_({ statuses: readStatuses_() }); });
+  } },
+  'admin.sites.bulk': { can: 'sites.manage', run: function (q, me) { return bulkSites_(q, me); } },
   'admin.site.save': { can: 'sites.manage', run: function (q, me) { return saveSite_(q, me); } },
   /** เข้าดูเว็บในฐานะผู้ดูแล: รหัสใช้ครั้งเดียว อายุ 2 นาที */
   'admin.enter': { can: 'sites.enter', run: function (q, me) {
-    if (!has_(SITES, String(q.site)) || SITES[q.site].locked) throw new UserError_('เว็บนี้ระงับอยู่ หรือไม่รู้จักเว็บนี้');
+    if (!has_(SITES, String(q.site)) || SITES[q.site].locked || SITES[q.site].archived) throw new UserError_('เว็บนี้ระงับอยู่ หรือไม่รู้จักเว็บนี้');
     if (mode_() !== 'live') throw new UserError_('ใช้ได้หลังสลับระบบแล้ว ระหว่างคู่ขนานให้ใช้หน้าสมาชิกเดิม');
     var code = random_();
     CacheService.getScriptCache().put('enter:' + sha_(code), me.email, 120);
@@ -735,8 +779,7 @@ var USER_ACTIONS = {
     fresh.forEach(function (u) { u.status = 'ACTIVE'; u.approved_at = stamp_(); u.reset_hash = ''; u.reset_expires = ''; clearTemp_(u); });
     write_('USERS', users);
     fresh.forEach(function (u) {
-      var site = Object.keys(SITES).filter(function (k) { return !SITES[k].locked && allowed_(u, k); })[0];
-      mail_(u.email, 'บัญชีของคุณได้รับอนุมัติแล้ว', 'เข้าสู่ระบบได้ที่ ' + siteUrl_(site));
+      mail_(u.email, 'บัญชีของคุณได้รับอนุมัติแล้ว', 'เข้าสู่ระบบได้ที่ ' + siteUrl_(homeSite_(u)));
     });
   },
   disable: function (picked, users) {
@@ -765,7 +808,7 @@ var USER_ACTIONS = {
     if (u.status !== 'ACTIVE') throw new UserError_('ส่งได้เฉพาะบัญชีที่ใช้งานได้');
     if (mode_() !== 'live' && !u.role) throw new UserError_('โหมดคู่ขนานไม่ส่งอีเมลถึงสมาชิกจริง ให้ใช้หน้าสมาชิกเดิม');
     if (bump_('reset:' + sha_(u.email), 3600) > RESET_PER_HOUR) throw new UserError_('ส่งให้บัญชีนี้ครบจำนวนต่อชั่วโมงแล้ว');
-    var site = u.role ? CMS : Object.keys(SITES).filter(function (k) { return !SITES[k].locked && allowed_(u, k); })[0] || 'v2';
+    var site = u.role ? CMS : homeSite_(u);
     if (!sendTemp_(users, u, site)) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
     // ส่งอีเมลสำเร็จแล้วจึงยกเลิกรหัสเดิมและตัดการเข้าใช้ทุกเครื่อง
     u.hash = ''; u.reset_hash = ''; u.reset_expires = '';
@@ -775,11 +818,69 @@ var USER_ACTIONS = {
   }
 };
 
+/* ===== 5b-Menu.gs ===== */
+/* ---------- เมนูซ้ายของหลังบ้าน: หมวด > เมนู > เมนูย่อย ----------
+ * เก็บเป็น JSON ในแท็บ CONFIG ใช้ร่วมกันทุกคน ว่าง = เมนูมาตรฐานของหน้าเว็บ
+ * เมนูเป็นการจัดหน้าจอเท่านั้น สิทธิ์ยังตรวจตามระดับผู้ใช้ทุกคำสั่ง */
+var MENU_PAGES = ['overview', 'users', 'pending', 'staff', 'sites', 'tabs', 'webs', 'audit', 'security', 'migrate', 'menu', 'account'];
+var MENU_MAX = { groups: 20, items: 200 };
+function readConfig_(key) { var r = rows_('CONFIG').filter(function (x) { return x.key === key; })[0]; return r ? r.value : ''; }
+function writeConfig_(key, value) {
+  var rows = rows_('CONFIG').filter(function (x) { return x.key !== key; });
+  if (value) rows.push({ key: key, value: value });
+  write_('CONFIG', rows);
+}
+function readMenu_() { var v = readConfig_('menu'); return v ? JSON.parse(v) : null; }
+/** ตรวจและคืนเฉพาะช่องที่รู้จัก */
+function cleanMenu_(menu) {
+  var pages = {}, count = 0;
+  function name(v) {
+    var t = text_(v);
+    if (!t || t.length > 60) throw new UserError_('ชื่อเมนูต้องมี และยาวไม่เกิน 60 ตัว');
+    return t;
+  }
+  function item(m, deep) {
+    if (!m || ++count > MENU_MAX.items) throw new UserError_('เมนูไม่ถูกต้อง หรือมีมากเกิน ' + MENU_MAX.items + ' รายการ');
+    var o = { type: String(m.type), name: name(m.name), icon: /^[a-zA-Z]{1,20}$/.test(m.icon || '') ? m.icon : 'list', color: SITE_COLORS.indexOf(m.color) >= 0 ? m.color : 'blue' };
+    if (m.hidden === true) o.hidden = true;
+    if (o.type === 'page') {
+      if (MENU_PAGES.indexOf(m.page) < 0 || pages[m.page]) throw new UserError_('หน้าในเมนูไม่ถูกต้องหรือซ้ำ');
+      if (o.hidden && m.page === 'menu') throw new UserError_('ซ่อนหน้าจัดการเมนูไม่ได้ เพราะจะแก้กลับไม่ได้');
+      o.page = m.page; pages[m.page] = true;
+    } else if (o.type === 'link') {
+      o.url = text_(m.url);
+      if (o.url.length > 500 || !/^https:\/\/[^\s"'<>\\]+$/.test(o.url)) throw new UserError_('ลิงก์ของ "' + o.name + '" ต้องขึ้นต้นด้วย https://');
+    } else if (o.type === 'folder' && !deep) {
+      o.items = (Array.isArray(m.items) ? m.items : []).map(function (x) { return item(x, true); });
+    } else throw new UserError_('เมนูย่อยซ้อนได้ชั้นเดียว');
+    return o;
+  }
+  if (!Array.isArray(menu) || !menu.length || menu.length > MENU_MAX.groups) throw new UserError_('ต้องมีอย่างน้อยหนึ่งหมวด และไม่เกิน ' + MENU_MAX.groups + ' หมวด');
+  var out = menu.map(function (g) {
+    var o = { name: name(g && g.name), items: (Array.isArray(g.items) ? g.items : []).map(function (x) { return item(x, false); }) };
+    if (g.hidden === true) o.hidden = true;
+    return o;
+  });
+  if (!out.some(function (g) { return !g.hidden && g.items.some(function (m) { return m.page === 'menu' || (!m.hidden && m.items && m.items.some(function (x) { return x.page === 'menu'; })); }); })) throw new UserError_('ต้องมีหน้าจัดการเมนูอยู่ในเมนูที่ไม่ถูกซ่อน เพราะจะแก้กลับไม่ได้');
+  return out;
+}
+/** q.was = เมนูที่ผู้แก้เห็นตอนเริ่ม กันสองคนแก้ทับกัน; q.menu = null คือกลับเป็นเมนูมาตรฐาน */
+function saveMenu_(q, me) {
+  var next = q.menu === null ? '' : JSON.stringify(cleanMenu_(q.menu));
+  if (next.length > 45000) throw new UserError_('เมนูใหญ่เกินไป');
+  return locked_(function () {
+    if (JSON.stringify(q.was || null) !== JSON.stringify(readMenu_())) throw new UserError_('มีคนแก้เมนูหลังจากคุณเปิดหน้านี้ กรุณากดโหลดใหม่ก่อน');
+    writeConfig_('menu', next);
+    audit_(me.email, 'menu', '', '', next ? 'บันทึกเมนูใหม่' : 'กลับเป็นเมนูมาตรฐาน');
+    return ok_({ menu: readMenu_(), audit: auditFor_(me) });
+  });
+}
+
 /* ===== 6-Sites.gs ===== */
 /* ---------- เปิด-ปิดเว็บและแท็บ: เขียนไฟล์สถานะชุดเดิม เว็บเดิมจึงไม่ต้องแก้ ----------
  * ตัวจริงคือไฟล์ใน GitHub (อ่านก่อนเขียนทุกครั้งพร้อม sha) จึงไม่ทับการแก้ที่มาก่อน
  * โหมดคู่ขนานเขียนเฉพาะไฟล์ทดลองใน repo cms-v1 โฟลเดอร์ sandbox/ เว็บจริงไม่เปลี่ยน */
-var SITE_TABS = (function () {
+var BASE_TABS = (function () {
   var periods = [['range', 'ตามช่วงเวลาที่เลือก'], ['week', 'รายสัปดาห์'], ['month', 'รายเดือน'], ['quarter', 'รายไตรมาส'], ['half', 'ราย 6 เดือน']];
   function group(id, name, subs) { return [[id, name]].concat(subs.map(function (s) { return [id + '/' + s[0], name + ' › ' + s[1]]; })); }
   return {
@@ -797,6 +898,7 @@ var SITE_TABS = (function () {
     })()
   };
 })();
+var SITE_TABS = BASE_TABS;
 /* ป้ายบอกว่าใครเป็นผู้เขียนไฟล์สถานะ (หลังบ้านข้อมูลเดิมเขียนตอนสลับ) */
 var MARKER = 'site-admin.json';
 
@@ -838,22 +940,141 @@ function statusView_(f, sandbox) {
   return { open: s.open !== false, message: String(s.message || ''), updated_at: String(s.updated_at || ''), login_required: s.login_required === true,
     hidden_tabs: strings_(s.hidden_tabs), login_tabs: strings_(s.login_tabs), sha: f.sha, sandbox: sandbox };
 }
-/** สถานะทุกเว็บ; โหมดคู่ขนานใช้ไฟล์ทดลองถ้ามี ไม่มีก็แสดงค่าจริง (อ่านอย่างเดียว) */
-function readStatuses_() {
-  var keys = Object.keys(SITES), sandbox = mode_() !== 'live';
-  var places = keys.map(function (k) { return place_(SITES[k].file, false); });
-  if (sandbox) places = places.concat(keys.map(function (k) { return place_(SITES[k].file, true); }));
-  var files = ghRead_(places), out = {};
-  keys.forEach(function (k, i) {
-    var test = sandbox && !SITES[k].locked ? files[keys.length + i] : null, f = test || files[i];
-    if (f) out[k] = statusView_(f, !!test);
+/** ไฟล์ในโฟลเดอร์หนึ่ง คืน {ชื่อ: sha} ไม่มีโฟลเดอร์ = ว่าง */
+function ghList_(places) {
+  var headers = ghHeaders_();
+  return UrlFetchApp.fetchAll(places.map(function (p) {
+    return { url: apiUrl_(p).replace(/\/$/, '') + '?ref=' + encodeURIComponent(p.branch), headers: headers, muteHttpExceptions: true };
+  })).map(function (res) {
+    if (res.getResponseCode() === 404) return {};
+    if (res.getResponseCode() !== 200) throw new Error('GitHub HTTP ' + res.getResponseCode());
+    var out = {};
+    JSON.parse(res.getContentText()).forEach(function (f) { if (f.type === 'file') out[f.name] = f.sha; });
+    return out;
   });
+}
+/** เนื้อไฟล์ตาม sha: เนื้อของ sha เดิมไม่มีวันเปลี่ยน จึงจำไว้ได้ เว็บมากเท่าใดก็ขอจาก GitHub เฉพาะไฟล์ที่เปลี่ยน */
+function blobs_(want) {
+  var cache = CacheService.getScriptCache(), out = {}, keys = want.map(function (w) { return 'blob:' + w.sha; });
+  var hit = keys.length ? cache.getAll(keys) : {}, miss = [];
+  want.forEach(function (w, i) { if (hit[keys[i]]) out[w.sha] = JSON.parse(hit[keys[i]]); else if (!miss.some(function (m) { return m.sha === w.sha; })) miss.push(w); });
+  if (miss.length) {
+    var headers = ghHeaders_();
+    UrlFetchApp.fetchAll(miss.map(function (m) { return { url: 'https://api.github.com/repos/' + m.repo + '/git/blobs/' + m.sha, headers: headers, muteHttpExceptions: true }; })).forEach(function (res, i) {
+      if (res.getResponseCode() !== 200) throw new Error('GitHub HTTP ' + res.getResponseCode());
+      var text = Utilities.newBlob(Utilities.base64Decode(String(JSON.parse(res.getContentText()).content).replace(/\s/g, ''))).getDataAsString('UTF-8');
+      out[miss[i].sha] = JSON.parse(text);
+      cache.put('blob:' + miss[i].sha, text, 21600);
+    });
+  }
   return out;
+}
+/** สถานะทุกเว็บที่ใช้อยู่; โหมดคู่ขนานใช้ไฟล์ทดลองถ้ามี ไม่มีก็แสดงค่าจริง (อ่านอย่างเดียว) */
+function readStatuses_() {
+  var keys = Object.keys(SITES).filter(function (k) { return !SITES[k].archived; }), sandbox = mode_() !== 'live', out = {};
+  var dirs = ghList_([place_('', false)].concat(sandbox ? [place_('', true)] : [])), pick = {};
+  keys.forEach(function (k) {
+    var f = SITES[k].file, test = sandbox && !SITES[k].locked && dirs[1][f];
+    if (test || dirs[0][f]) pick[k] = { sha: test || dirs[0][f], repo: place_(f, !!test).repo, sandbox: !!test };
+  });
+  var json = blobs_(Object.keys(pick).map(function (k) { return pick[k]; }));
+  Object.keys(pick).forEach(function (k) { out[k] = statusView_({ json: json[pick[k].sha], sha: pick[k].sha }, pick[k].sandbox); });
+  return out;
+}
+/** เขียนหลายไฟล์ใน commit เดียว: สำเร็จทั้งหมดหรือไม่เปลี่ยนเลย และเว็บเผยแพร่ใหม่ครั้งเดียว
+ * make(files) รับ {ไฟล์: {json, sha}|null} ที่อ่าน ณ commit ล่าสุด คืน {ไฟล์: json ใหม่} */
+function ghCommit_(files, sandbox, message, make) {
+  var at = place_('', sandbox), root = 'https://api.github.com/repos/' + at.repo + '/git/', headers = ghHeaders_();
+  function call(method, path, body) {
+    var o = { method: method, headers: headers, muteHttpExceptions: true };
+    if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); }
+    var res = UrlFetchApp.fetch(root + path, o), code = res.getResponseCode();
+    if (method === 'patch' && (code === 409 || code === 422)) throw new UserError_('มีการแก้ไฟล์สถานะพร้อมกัน กรุณาโหลดใหม่แล้วลองอีกครั้ง');
+    if (code !== 200 && code !== 201) throw new UserError_('เขียนสถานะขึ้น GitHub ไม่สำเร็จ (HTTP ' + code + ') สถานะเว็บไม่เปลี่ยน');
+    return JSON.parse(res.getContentText());
+  }
+  var head = call('get', 'ref/heads/' + at.branch).object.sha;
+  var got = ghRead_(files.map(function (f) { var p = place_(f, sandbox); p.branch = head; return p; })), now = {};
+  files.forEach(function (f, i) { now[f] = got[i]; });
+  var next = make(now), names = Object.keys(next);
+  if (!names.length) return;
+  var tree = call('post', 'trees', { base_tree: call('get', 'commits/' + head).tree.sha, tree: names.map(function (f) { return { path: place_(f, sandbox).path, mode: '100644', type: 'blob', content: JSON.stringify(next[f]) }; }) });
+  var commit = call('post', 'commits', { message: message, tree: tree.sha, parents: [head] });
+  call('patch', 'refs/heads/' + at.branch, { sha: commit.sha, force: false });
+}
+function isoNow_() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ss") + '+07:00'; }
+/** ตอนใช้จริง ต้องเป็น CMS เท่านั้นที่เขียนไฟล์สถานะ */
+function requireWriter_(sandbox) {
+  if (mode_() === 'frozen') throw new UserError_(MSG.frozen);
+  if (sandbox) return;
+  var m = ghRead_([place_(MARKER, false)])[0];
+  if (!(m && m.json.managed_by === 'cms')) throw new UserError_('หลังบ้านเดิมยังเป็นผู้เขียนไฟล์สถานะอยู่ จึงไม่บันทึกเพื่อกันค่าทับกัน');
+}
+/** สร้างไฟล์สถานะของเว็บที่ยังไม่มี ไม่แตะไฟล์ที่มีอยู่
+ * เริ่มแบบเปิดเว็บและบังคับล็อกอิน เว้นแต่ open; ตอนใช้จริงครั้งแรก ใช้ค่าล็อกอินและแท็บที่ตั้งไว้ในไฟล์ทดลองช่วงคู่ขนาน */
+function initStatuses_(ids, open) {
+  var sandbox = mode_() !== 'live';
+  requireWriter_(sandbox);
+  var tried = {};
+  if (!sandbox) {
+    var dir = ghList_([place_('', true)])[0], want = ids.filter(function (k) { return dir[SITES[k].file]; }).map(function (k) { return { id: k, sha: dir[SITES[k].file], repo: place_('', true).repo }; });
+    var json = blobs_(want);
+    want.forEach(function (w) { tried[w.id] = json[w.sha]; });
+  }
+  ghCommit_(ids.map(function (k) { return SITES[k].file; }), sandbox, '[site] สร้างไฟล์สถานะ ' + ids.length + ' เว็บ', function (now) {
+    var out = {};
+    ids.forEach(function (k) {
+      if (now[SITES[k].file]) return;
+      var t = tried[k];
+      out[SITES[k].file] = { open: true, message: '', updated_at: isoNow_(), login_required: t ? t.login_required !== false : !open, hidden_tabs: strings_(t && t.hidden_tabs), login_tabs: strings_(t && t.login_tabs) };
+    });
+    return out;
+  });
+}
+var BULK_SITE = {
+  open: ['เปิดเว็บไซต์', function (s) { s.open = true; }],
+  close: ['ปิดปรับปรุง', function (s, message) { s.open = false; if (message) s.message = message; }],
+  login_on: ['บังคับล็อกอินทั้งเว็บ', function (s) { s.login_required = true; }],
+  login_off: ['เลิกบังคับล็อกอิน', function (s) { s.login_required = false; }]
+};
+/** สั่งหลายเว็บพร้อมกัน: q.items = [{site, sha}] ตามที่ผู้ใช้เห็นบนจอ */
+function bulkSites_(q, me) {
+  var job = has_(BULK_SITE, String(q.do)) ? BULK_SITE[q.do] : null, items = Array.isArray(q.items) ? q.items : [];
+  if (!job || !items.length || items.length > MAX_SITES) throw new UserError_('คำสั่งไม่ถูกต้อง');
+  var seen = {};
+  items.forEach(function (i) {
+    var k = String(i && i.site);
+    if (!has_(SITES, k) || SITES[k].archived || seen[k]) throw new UserError_('ชื่อเว็บไซต์ไม่ถูกต้อง');
+    if (SITES[k].locked) throw new UserError_(SITES[k].name + ' ระงับการใช้งานชั่วคราว แก้จาก CMS ไม่ได้');
+    seen[k] = true;
+  });
+  return locked_(function () {
+    var sandbox = mode_() !== 'live', message = String(q.message || '').trim().slice(0, 300), done = [];
+    requireWriter_(sandbox);
+    var files = items.map(function (i) { return SITES[i.site].file; });
+    var real = sandbox ? ghRead_(files.map(function (f) { return place_(f, false); })) : [];
+    ghCommit_(files, sandbox, '[site] ' + (sandbox ? 'ทดลอง ' : '') + job[0] + ' ' + items.length + ' เว็บ', function (now) {
+      var out = {};
+      items.forEach(function (i, n) {
+        var base = now[files[n]] || real[n];
+        if (!base) throw new UserError_('ไม่พบไฟล์สถานะของ ' + SITES[i.site].name);
+        if (base.sha !== i.sha) throw new UserError_('มีคนแก้สถานะ ' + SITES[i.site].name + ' หลังจากคุณเปิดหน้านี้ กรุณากดโหลดใหม่ก่อน');
+        var next = JSON.parse(JSON.stringify(base.json));
+        job[1](next, message);
+        if (JSON.stringify(next) === JSON.stringify(base.json)) return;
+        next.updated_at = isoNow_();
+        out[files[n]] = next; done.push(i.site);
+      });
+      return out;
+    });
+    if (done.length) audit_(me.email, 'site', '', done.length === 1 ? done[0] : '', (sandbox ? '(ไฟล์ทดลอง) ' : '') + job[0] + (done.length > 1 ? ' ' + done.length + ' เว็บ: ' + done.map(function (k) { return SITES[k].name; }).join(', ') : ''));
+    return ok_({ changed: done.length, statuses: readStatuses_(), audit: auditFor_(me) });
+  });
 }
 /** บันทึกทั้งสถานะเว็บและสิทธิ์แท็บในครั้งเดียว */
 function saveSite_(q, me) {
   var site = String(q.site), s = q.state || {};
-  if (!has_(SITES, site)) throw new UserError_('ชื่อเว็บไซต์ไม่ถูกต้อง');
+  if (!has_(SITES, site) || SITES[site].archived) throw new UserError_('ชื่อเว็บไซต์ไม่ถูกต้อง');
   if (SITES[site].locked) throw new UserError_('เว็บนี้ระงับการใช้งานชั่วคราว แก้จาก CMS ไม่ได้');
   if (mode_() === 'frozen') throw new UserError_(MSG.frozen);
   if (typeof s.open !== 'boolean' || typeof s.login_required !== 'boolean' || !Array.isArray(s.hidden_tabs) || !Array.isArray(s.login_tabs)) throw new UserError_('ข้อมูลสถานะไม่ถูกต้อง');
@@ -876,13 +1097,13 @@ function saveSite_(q, me) {
     next.hidden_tabs = ids.filter(function (t) { return s.hidden_tabs.indexOf(t) >= 0; }).concat(other);
     next.login_tabs = ids.filter(function (t) { return s.login_tabs.indexOf(t) >= 0 && s.hidden_tabs.indexOf(t) < 0; })
       .concat(strings_(old.login_tabs).filter(function (t) { return ids.indexOf(t) < 0; }));
-    next.updated_at = Utilities.formatDate(new Date(), 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ss") + '+07:00';
+    next.updated_at = isoNow_();
     var note = siteNote_(old, next, SITE_TABS[site]);
     if (!note) return ok_({ site: site, status: statusView_(base, !!got[1] && sandbox), unchanged: true });
     // ไม่ใส่อีเมลผู้ดูแลในข้อความ commit เพราะ repo เป็นสาธารณะ (ดูว่าใครแก้ได้ในเมนูประวัติ)
     var sha = ghWrite_(target, next, got[1] ? got[1].sha : '', '[site] ' + (sandbox ? 'ทดลอง ' : '') + SITES[site].name + ': ' + note.slice(0, 200));
     audit_(me.email, 'site', '', site, (sandbox ? '(ไฟล์ทดลอง) ' : '') + note);
-    return ok_({ site: site, status: statusView_({ json: next, sha: sha }, sandbox), audit: recentAudit_() });
+    return ok_({ site: site, status: statusView_({ json: next, sha: sha }, sandbox), audit: auditFor_(me) });
   });
 }
 /** สรุปสิ่งที่เปลี่ยนเป็นข้อความ ว่าง = ไม่มีอะไรเปลี่ยน */
@@ -894,6 +1115,188 @@ function siteNote_(a, b, tabs) {
   if ((a.login_required === true) !== b.login_required) out.push(b.login_required ? 'บังคับล็อกอินทั้งเว็บ' : 'เลิกบังคับล็อกอิน');
   tabs.forEach(function (t) { if (level(a, t[0]) !== level(b, t[0])) out.push(t[1] + ': ' + level(b, t[0])); });
   return out.join(' · ');
+}
+
+/* ===== 6b-Webs.gs ===== */
+/* ---------- ทะเบียนเว็บ: เพิ่มเว็บได้จากหน้า CMS ไม่ต้องแก้โค้ด ----------
+ * เก็บในแท็บ WEBS ถ้าแท็บว่างใช้เว็บเดิม 4 เว็บ (BASE_SITES) */
+function baseRow_(k) {
+  var b = BASE_SITES[k];
+  return { id: k, name: b.name, url: b.url, category: b.category, icon: b.icon, color: b.color, state: 'active', tabs: JSON.stringify(BASE_TABS[k]), created_at: '', updated_at: '' };
+}
+function webRows_() {
+  var rows = rows_('WEBS'), have = {};
+  rows.forEach(function (r) { have[r.id] = true; });
+  return Object.keys(BASE_SITES).filter(function (k) { return !have[k]; }).map(baseRow_).concat(rows);
+}
+/** เตรียม SITES ของคำขอนี้ คำสั่งสมาชิกใช้ฉบับย่อจากแคช จึงไม่ช้าลงเมื่อมีหลายเว็บ */
+function loadSites_(full) {
+  var cache = CacheService.getScriptCache(), saved = full ? null : cache.get('sites');
+  if (saved) { SITES = JSON.parse(saved); return; }
+  var sites = {}, tabs = {};
+  webRows_().forEach(function (r) {
+    var b = has_(BASE_SITES, r.id) ? BASE_SITES[r.id] : null;
+    sites[r.id] = { name: r.name, url: r.url, file: b ? b.file : 'site-status-' + r.id + '.json', category: r.category, icon: r.icon, color: r.color, base: !!b, locked: !!(b && b.locked), archived: r.state === 'archived' };
+    tabs[r.id] = JSON.parse(r.tabs || '[]');
+  });
+  SITES = sites; SITE_TABS = tabs;
+  try { cache.put('sites', JSON.stringify(sites), 600); } catch (e) { cache.remove('sites'); } // เกินขนาดแคช: อ่านชีตแทน
+}
+function saveWebs_(rows) { write_('WEBS', rows); clear_('sites'); loadSites_(true); }
+function siteList_() {
+  return Object.keys(SITES).map(function (k) {
+    var s = SITES[k];
+    return { id: k, name: s.name, url: s.url, category: s.category, icon: s.icon, color: s.color, base: s.base, locked: s.locked, archived: s.archived, file: s.file, tabs: SITE_TABS[k] };
+  });
+}
+
+/* ---------- สิทธิ์รายเว็บ ----------
+ * เว็บเดิมใช้คอลัมน์ sites แบบเดิม (ว่าง = ทุกเว็บเดิม) จึงย้อนกลับได้ เว็บใหม่ใช้คอลัมน์ webs และไม่มีใครเข้าได้จนกว่าจะให้สิทธิ์ */
+function granted_(u, site) {
+  if (has_(BASE_SITES, site)) return !u.sites || u.sites.split(',').indexOf(site) >= 0;
+  return u.webs === '*' || String(u.webs || '').split(',').indexOf(site) >= 0;
+}
+function openSites_(u) { return Object.keys(SITES).filter(function (k) { return !SITES[k].archived && granted_(u, k); }); }
+/** เว็บแรกที่ใช้ได้ สำหรับใส่ลิงก์ในอีเมล */
+function homeSite_(u) { return openSites_(u).filter(function (k) { return !SITES[k].locked; })[0] || 'v2'; }
+function wantedSites_(q) {
+  var all = Object.keys(SITES).filter(function (k) { return !SITES[k].archived; }), wanted = [].concat(q.sites || []).map(String);
+  if (!wanted.length || wanted.some(function (k) { return all.indexOf(k) < 0; })) throw new UserError_('เลือกเว็บไซต์อย่างน้อยหนึ่งเว็บ');
+  return all.filter(function (k) { return wanted.indexOf(k) >= 0; });
+}
+/** ตั้งสิทธิ์ตามรายการ โดยคงสิทธิ์ของเว็บที่อยู่ในคลังไว้ */
+function setSites_(u, list, future) {
+  var keep = function (k) { return list.indexOf(k) >= 0 || (SITES[k].archived && granted_(u, k)); };
+  var base = Object.keys(BASE_SITES), mine = base.filter(keep), extra = Object.keys(SITES).filter(function (k) { return !SITES[k].base && keep(k); });
+  u.sites = mine.length === base.length ? '' : mine.join(',') || 'none'; // ว่างแปลว่าทุกเว็บเดิม จึงต้องเขียน none เมื่อไม่ให้เลย
+  u.webs = future ? '*' : extra.join(',');
+}
+
+/* ---------- เพิ่ม แก้ไข เก็บเข้าคลัง ---------- */
+function webText_(v, label, max) {
+  var t = text_(v);
+  if (!t || t.length > max) throw new UserError_(label + 'ต้องมี และยาวไม่เกิน ' + max + ' ตัว');
+  return t;
+}
+/** ลิงก์ตั้งรหัสผ่านและรหัสเข้าดูเว็บถูกส่งไปที่ URL นี้ จึงจำกัดโดเมนสำหรับผู้ที่ไม่ใช่เจ้าของระบบ */
+function webUrl_(v, me, old) {
+  var url = text_(v), m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[A-Za-z0-9._~\/-]*)?$/i.exec(url);
+  if (!m || url.length > 200) throw new UserError_('URL ต้องขึ้นต้นด้วย https:// และไม่มีเครื่องหมาย ? หรือ #');
+  if (!m[2]) url += '/';
+  var host = m[1].toLowerCase(), ok = setting_('SITE_DOMAINS').split(',').some(function (d) { d = d.trim().toLowerCase(); return d && (host === d || host.slice(-d.length - 1) === '.' + d); });
+  if (!ok && url !== old && me.role !== 'owner') throw new UserError_('เฉพาะเจ้าของระบบใช้โดเมนอื่นนอกจาก ' + setting_('SITE_DOMAINS') + ' ได้');
+  return url;
+}
+function webTabs_(v) {
+  var list = Array.isArray(v) ? v : [], seen = {};
+  if (list.length > MAX_TABS) throw new UserError_('แท็บมากเกิน ' + MAX_TABS);
+  return list.map(function (t) {
+    var id = text_(t && t[0]), name = text_(t && t[1]);
+    if (!/^[A-Za-z0-9_-]{1,40}(\/[A-Za-z0-9_-]{1,40})?$/.test(id) || !name || name.length > 150) throw new UserError_('แท็บ "' + (id || name).slice(0, 40) + '" ไม่ถูกต้อง รหัสใช้ a-z 0-9 _ - และต้องมีชื่อ');
+    if (seen[id]) throw new UserError_('รหัสแท็บซ้ำ: ' + id);
+    seen[id] = true;
+    return [id, name];
+  });
+}
+function webFields_(q, me, old) {
+  return { name: webText_(q.name, 'ชื่อเว็บ', 100), url: webUrl_(q.url, me, old), category: text_(q.category).slice(0, 60) || 'ทั่วไป',
+    icon: /^[a-zA-Z]{1,20}$/.test(q.icon || '') ? q.icon : 'globe', color: SITE_COLORS.indexOf(q.color) >= 0 ? q.color : 'blue', tabs: JSON.stringify(webTabs_(q.tabs)) };
+}
+function webReply_(me, extra) {
+  var o = { sites: siteList_(), users: can_(me, 'users.view') ? users_() : [], audit: auditFor_(me) };
+  Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+  return ok_(o);
+}
+/** เพิ่มเว็บหนึ่งหรือหลายเว็บ ผิดเว็บเดียวก็ไม่เพิ่มเลย; grant = all ให้บัญชีที่ใช้งานได้ทุกคนเข้าได้; start = open ไม่บังคับล็อกอิน (เว็บเดิมที่เปิดสาธารณะอยู่) */
+function addWebs_(q, me) {
+  var list = Array.isArray(q.webs) ? q.webs : [];
+  if (!list.length || list.length > 100) throw new UserError_('เพิ่มได้ครั้งละ 1 ถึง 100 เว็บ');
+  return locked_(function () {
+    loadSites_(true);
+    if (Object.keys(SITES).length + list.length > MAX_SITES) throw new UserError_('มีเว็บได้ไม่เกิน ' + MAX_SITES + ' เว็บ');
+    var files = {}, urls = {}, rows = webRows_();
+    Object.keys(SITES).forEach(function (k) { files[SITES[k].file] = true; urls[SITES[k].url.toLowerCase()] = true; });
+    var fresh = list.map(function (w, i) {
+      try {
+        var id = text_(w && w.id), r;
+        if (!/^[a-z][a-z0-9-]{1,30}$/.test(id) || ['cms', 'none', 'admin'].indexOf(id) >= 0) throw new UserError_('รหัสเว็บใช้ a-z 0-9 และ - ยาว 2 ถึง 31 ตัว ขึ้นต้นด้วยตัวอักษร');
+        r = webFields_(w, me);
+        if (has_(SITES, id) || files['site-status-' + id + '.json']) throw new UserError_('รหัสเว็บซ้ำ: ' + id);
+        if (urls[r.url.toLowerCase()]) throw new UserError_('URL ซ้ำ: ' + r.url);
+        files['site-status-' + id + '.json'] = urls[r.url.toLowerCase()] = true;
+        r.id = id; r.state = 'active'; r.created_at = r.updated_at = stamp_();
+        return r;
+      } catch (e) { if (e.user && list.length > 1) e.message = 'บรรทัดที่ ' + (i + 1) + ': ' + e.message; throw e; }
+    });
+    var ids = fresh.map(function (r) { return r.id; });
+    saveWebs_(rows.concat(fresh));
+    if (q.grant === 'all') {
+      var users = rows_('USERS');
+      users.forEach(function (u) { if (u.status === 'ACTIVE' && u.webs !== '*') u.webs = (u.webs ? u.webs.split(',') : []).concat(ids).join(','); });
+      write_('USERS', users);
+    }
+    audit_(me.email, 'web_add', '', ids.length === 1 ? ids[0] : '', fresh.map(function (r) { return r.name; }).join(', ') + (q.grant === 'all' ? ' (ให้ทุกบัญชีเข้าได้)' : ''));
+    return webReply_(me, statusAfter_(ids, q.start === 'open'));
+  });
+}
+/** เว็บถูกเพิ่มแล้วแม้ GitHub ล่ม สร้างไฟล์สถานะทีหลังได้จากหน้าเว็บ */
+function statusAfter_(ids, open) {
+  try { initStatuses_(ids, open); return { statuses: readStatuses_() }; }
+  catch (e) { if (!e.user) console.error(e.message); return { warning: 'บันทึกทะเบียนแล้ว แต่สร้างไฟล์สถานะไม่สำเร็จ: ' + (e.user ? e.message : 'ติดต่อ GitHub ไม่ได้') }; }
+}
+function editWeb_(q, me) {
+  return locked_(function () {
+    loadSites_(true);
+    var id = String(q.id), rows = webRows_(), r = rows.filter(function (x) { return x.id === id; })[0];
+    if (!r) throw new UserError_('ไม่พบเว็บนี้');
+    if (SITES[id].locked) throw new UserError_('เว็บนี้ระงับการใช้งานชั่วคราว แก้จาก CMS ไม่ได้');
+    var next = webFields_(q, me, r.url), label = { name: 'ชื่อ', url: 'URL', category: 'หมวด', icon: 'ไอคอน', color: 'สี', tabs: 'รายการแท็บ' };
+    if (Object.keys(SITES).some(function (k) { return k !== id && SITES[k].url.toLowerCase() === next.url.toLowerCase(); })) throw new UserError_('URL ซ้ำ: ' + next.url);
+    var changed = Object.keys(next).filter(function (k) { return r[k] !== next[k]; });
+    if (changed.length) {
+      changed.forEach(function (k) { r[k] = next[k]; });
+      r.updated_at = stamp_();
+      saveWebs_(rows);
+      audit_(me.email, 'web_edit', '', id, changed.map(function (k) { return label[k]; }).join(', '));
+    }
+    return webReply_(me);
+  });
+}
+/** ลำดับการแสดง: ต้องส่งรหัสครบทุกเว็บ */
+function orderWebs_(q, me) {
+  var ids = [].concat(q.ids || []).map(String);
+  return locked_(function () {
+    loadSites_(true);
+    var rows = webRows_(), by = {};
+    rows.forEach(function (r) { by[r.id] = r; });
+    if (ids.length !== rows.length || ids.some(function (k, i) { return !has_(by, k) || ids.indexOf(k) !== i; })) throw new UserError_('รายการเว็บเปลี่ยนไปแล้ว กรุณากดโหลดใหม่ก่อน');
+    saveWebs_(ids.map(function (k) { return by[k]; }));
+    audit_(me.email, 'web_order', '', '', '');
+    return ok_({ sites: siteList_(), audit: auditFor_(me) });
+  });
+}
+/** archive: ซ่อนจากหน้าจัดการและล็อกอินไม่ได้ ค่าทั้งหมดยังอยู่; delete: ลบออกจากทะเบียนพร้อมสิทธิ์ ไฟล์สถานะใน GitHub ไม่ถูกลบ */
+function webState_(q, me) {
+  var what = String(q.do), ids = [].concat(q.ids || []).map(String);
+  if (['archive', 'restore', 'delete'].indexOf(what) < 0 || !ids.length) throw new UserError_('คำสั่งไม่ถูกต้อง');
+  return locked_(function () {
+    loadSites_(true);
+    if (ids.some(function (k) { return !has_(SITES, k); })) throw new UserError_('ไม่พบเว็บนี้');
+    if (ids.some(function (k) { return SITES[k].locked || (what !== 'restore' && SITES[k].base); })) throw new UserError_('เว็บเดิมของระบบเก็บเข้าคลังหรือลบไม่ได้');
+    if (what === 'delete' && ids.some(function (k) { return !SITES[k].archived; })) throw new UserError_('ต้องเก็บเข้าคลังก่อนจึงลบได้');
+    var names = ids.map(function (k) { return SITES[k].name; }).join(', '), rows = webRows_();
+    if (what === 'delete') {
+      rows = rows.filter(function (r) { return ids.indexOf(r.id) < 0; });
+      var users = rows_('USERS'); // เพิ่มรหัสเดิมกลับมาภายหลัง สิทธิ์เก่าต้องไม่ตามมา
+      users.forEach(function (u) { if (u.webs && u.webs !== '*') u.webs = u.webs.split(',').filter(function (k) { return ids.indexOf(k) < 0; }).join(','); });
+      write_('USERS', users);
+    } else rows.forEach(function (r) { if (ids.indexOf(r.id) >= 0) { r.state = what === 'archive' ? 'archived' : 'active'; r.updated_at = stamp_(); } });
+    saveWebs_(rows);
+    audit_(me.email, 'web_' + what, '', ids.length === 1 && what !== 'delete' ? ids[0] : '', names);
+    var extra = {};
+    try { extra.statuses = readStatuses_(); } catch (e) { console.error(e.message); }
+    return webReply_(me, extra);
+  });
 }
 
 /* ===== 7-Migrate.gs ===== */
@@ -923,7 +1326,7 @@ function importLegacy_() {
   var list = legacy.map(function (l) {
     var c = mine[l.email] || {};
     seen[l.email] = true;
-    l.role = c.role || ''; l.last_login = c.last_login || ''; l.origin = 'legacy';
+    l.role = c.role || ''; l.last_login = c.last_login || ''; l.webs = c.webs || ''; l.origin = 'legacy';
     if (c.totp && c.totp === l.totp && Number(c.totp_last || 0) > Number(l.totp_last || 0)) l.totp_last = c.totp_last; // รหัสที่ใช้แล้วใช้ซ้ำไม่ได้
     return l;
   });
@@ -1067,14 +1470,17 @@ function handle_(q, size) {
   var name = String(q.action), admin = has_(ADMIN_ACTIONS, name) ? ADMIN_ACTIONS[name] : null;
   if (!admin && (!has_(ACTIONS, name) || size > 4000)) throw new Error('bad action');
   if (mode_() === 'frozen' && FROZEN_OK.indexOf(name) < 0) return no_(MSG.frozen);
+  loadSites_(!!admin);
   if (!admin) return ACTIONS[name](q);
   var me = staff_(q.session);
   if (!me) return no_(MSG.session, { auth: false });
   if (admin.can && !can_(me, admin.can)) return no_('บทบาทของคุณไม่มีสิทธิ์ทำรายการนี้');
-  return admin.run(q, me);
+  if (name === 'admin.boot') return admin.run(q, me);
+  try { return admin.run(q, me); } finally { forgetWho_(); } // สิทธิ์หรือเว็บอาจเปลี่ยน
 }
 function doPost(e) {
   var out;
+  memo_ = {};
   try {
     var body = e && e.postData && e.postData.contents;
     if (!body || body.length > 60000) throw new Error('bad request');

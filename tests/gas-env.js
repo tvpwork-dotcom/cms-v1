@@ -17,7 +17,7 @@ function world() {
       clearContents() { s.data = []; },
       appendRow(r) { const at = api.getLastRow(); s.data[at] = r.map(clean); },
       deleteRows(at, k) { s.data.splice(at - 1, k); },
-      getDataRange: () => ({ getValues: () => { const l = Math.max(1, api.getLastRow()), c = width(); return Array.from({ length: l }, (_, i) => Array.from({ length: c }, (_, j) => (s.data[i] || [])[j] ?? '')); } }),
+      getDataRange: () => ({ getValues: () => { w.reads = (w.reads || 0) + 1; const l = Math.max(1, api.getLastRow()), c = width(); return Array.from({ length: l }, (_, i) => Array.from({ length: c }, (_, j) => (s.data[i] || [])[j] ?? '')); } }),
       getRange(r, c, rows = 1, cols = 1) {
         if (typeof r === 'string') return { setNumberFormat() {} };
         if (rows < 1 || r + rows - 1 > s.max) throw new Error('range outside sheet');
@@ -44,6 +44,29 @@ function world() {
   const reply = (code, text) => ({ getResponseCode: () => code, getContentText: () => text });
   w.fetch = (url, o = {}) => {
     if (w.web[url]) return reply(200, w.web[url](o.payload));
+    w.calls = (w.calls || 0) + 1;
+    const sha1 = (t) => crypto.createHash('sha1').update(t).digest('hex');
+    const g = url.match(/^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/git\/(.+)$/);
+    if (g) {
+      if (w.githubDown) return reply(503, '');
+      if (o.headers.Authorization !== 'Bearer test-token') return reply(401, '');
+      const [, repo, p] = g, b = o.payload && JSON.parse(o.payload), head = () => sha1(repo + JSON.stringify(Object.entries(w.github).filter(([k]) => k.startsWith(repo)).sort()));
+      w.objects = w.objects || {};
+      const keep = (x) => { const id = sha1(JSON.stringify(x) + Math.random()); w.objects[id] = x; return id; };
+      if (p.startsWith('blobs/')) { const t = Object.values(w.github).find((x) => sha1(x) === p.slice(6)); return t === undefined ? reply(404, '') : reply(200, JSON.stringify({ content: Buffer.from(t).toString('base64').replace(/(.{60})/g, '$1\n') })); }
+      if (p === 'ref/heads/main') return reply(200, JSON.stringify({ object: { sha: head() } }));
+      if (p.startsWith('commits/')) return reply(200, JSON.stringify({ tree: { sha: 'base' } }));
+      if (p === 'trees') return reply(201, JSON.stringify({ sha: keep(b.tree) }));
+      if (p === 'commits') { const c = keep(b); if (w.beforePatch) { w.beforePatch(); w.beforePatch = null; } return reply(201, JSON.stringify({ sha: c })); }
+      if (p === 'refs/heads/main' && o.method === 'patch') {
+        const c = w.objects[b.sha];
+        if (b.force !== false || c.parents[0] !== head()) return reply(422, '');
+        w.objects[c.tree].forEach((f) => { w.github[repo + ':' + f.path] = f.content; });
+        w.commits.push({ key: repo, message: c.message, files: w.objects[c.tree].length });
+        return reply(200, '{}');
+      }
+      return reply(404, '');
+    }
     const m = url.match(/^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/contents\/([^?]+)/);
     if (!m) return reply(404, '');
     if (w.githubDown) return reply(503, '');
@@ -56,7 +79,10 @@ function world() {
       w.commits.push({ key, message: b.message });
       return reply(cur === undefined ? 201 : 200, JSON.stringify({ content: { sha: sha(w.github[key]) } }));
     }
-    if (cur === undefined) return reply(404, '');
+    if (cur === undefined) {
+      const dir = Object.keys(w.github).filter((k) => k.startsWith(key + '/') && !k.slice(key.length + 1).includes('/'));
+      return dir.length ? reply(200, JSON.stringify(dir.map((k) => ({ type: 'file', name: k.slice(key.length + 1), sha: sha(w.github[k]) })))) : reply(404, '');
+    }
     if (/raw/.test(o.headers.Accept)) return reply(200, cur);
     return reply(200, JSON.stringify({ sha: sha(cur), content: Buffer.from(cur).toString('base64').replace(/(.{60})/g, '$1\n') }));
   };
@@ -76,7 +102,7 @@ function world() {
       CacheService: { getScriptCache: () => ({ get, put: (k, v, s) => { cache[k] = { v, until: (w.clock || Date.now()) + s * 1000 }; }, remove: (k) => { delete cache[k]; },
         getAll: (ks) => { const o = {}; ks.forEach((k) => { if (get(k) !== null) o[k] = get(k); }); return o; } }) },
       LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-      SpreadsheetApp: { create: (t) => w.book(t), openById: (id) => { if (!w.books[id]) throw new Error('no sheet'); return w.books[id]; } },
+      SpreadsheetApp: { flush() {}, create: (t) => w.book(t), openById: (id) => { if (!w.books[id]) throw new Error('no sheet'); return w.books[id]; } },
       Session: { getActiveUser: () => ({ getEmail: () => w.user }), getEffectiveUser: () => ({ getEmail: () => OWNER }) },
       Utilities: {
         Charset: { UTF_8: 'utf8' }, DigestAlgorithm: { SHA_256: 'sha256' }, MacAlgorithm: { HMAC_SHA_1: 'sha1' }, sleep() {},

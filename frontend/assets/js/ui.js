@@ -14,9 +14,9 @@ export function h(tag, attrs, ...kids) {
 }
 /* ไอคอน Font Awesome Solid (รหัสอักขระ) */
 const FA = { chart: 'f200', users: 'f0c0', clock: 'f4fd', shield: 'f505', globe: 'f0ac', tabs: 'f0db', heart: 'f21e', money: 'f571', history: 'f1da', lock: 'f3ed', move: 'f362', me: 'f2bd',
-  menu: 'f0c9', crown: 'f521', pen: 'f304', userAdd: 'f234', refresh: 'f2f1', out: 'f2f5', link: 'f35d', check: 'f00c', x: 'f00d', trash: 'f2ed', key: 'f084', phone: 'f3cf', unlock: 'f09c', search: 'f002', eye: 'f06e', warn: 'f071', info: 'f05a',
+  menu: 'f0c9', grip: 'f58e', plus: '2b', chevron: 'f078', eyeOff: 'f070', folder: 'f07b', code: 'f121', box: 'f187', grid: 'f009', table: 'f0ce', paste: 'f0ea', star: 'f005', book: 'f02d', flag: 'f024', calendar: 'f133', line: 'f201', bars: 'f080', clipboard: 'f328', gear: 'f013', steth: 'f0f1', pills: 'f484', syringe: 'f48e', baby: 'f77c', tooth: 'f5c9', ambulance: 'f0f9', building: 'f1ad', home: 'f015', bell: 'f0f3', comment: 'f075', video: 'f03d', school: 'f549', laptop: 'f109', crown: 'f521', pen: 'f304', userAdd: 'f234', refresh: 'f2f1', out: 'f2f5', link: 'f35d', check: 'f00c', x: 'f00d', trash: 'f2ed', key: 'f084', phone: 'f3cf', unlock: 'f09c', search: 'f002', eye: 'f06e', warn: 'f071', info: 'f05a',
   ok: 'f058', user: 'f007', userOk: 'f4fc', userLock: 'f502', ban: 'f05e', save: 'f0c7', undo: 'f0e2', down: 'f019', collapse: 'f100', mail: 'f0e0', scale: 'f24e', db: 'f1c0', play: 'f04b', pause: 'f04c', hospital: 'f0f8', map: 'f279', file: 'f570', next: 'f054', flask: 'f0c3', copy: 'f0c5', compare: 'f0ec', list: 'f03a' };
-export const icon = (name) => h('i', { class: 'fa', 'aria-hidden': 'true' }, String.fromCharCode(parseInt(FA[name], 16)));
+export const icon = (name) => h('i', { class: 'fa', 'aria-hidden': 'true' }, String.fromCharCode(parseInt(FA[name] || FA.list, 16)));
 export const tile = (name, color) => h('span', { class: 'tile t-' + color }, icon(name));
 
 export function button(label, opts = {}) {
@@ -32,7 +32,7 @@ export function button(label, opts = {}) {
 }
 export function toast(text, bad) {
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, icon(bad ? 'warn' : 'ok'), h('span', {}, text));
-  document.getElementById('toasts').append(t);
+  const box = document.getElementById('toasts'); box.append(t); while (box.children.length > 3) box.firstChild.remove(); // ไม่ให้บังหน้าจอ
   setTimeout(() => t.remove(), bad ? 8000 : 4500);
 }
 /** กล่องยืนยัน คืน true เมื่อกดยืนยัน */
@@ -65,4 +65,57 @@ export function segment(name, label, options, value, onchange, disabled) {
 }
 export function toggle(label, checked, onchange, disabled) {
   return h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked, disabled: !!disabled, 'aria-label': label, onchange: (e) => onchange(e.target.checked) }), h('span', {}));
+}
+
+/* ไอคอนและสีที่เลือกใช้กับเว็บและเมนูได้ */
+export const ICONS = ['globe', 'chart', 'line', 'bars', 'map', 'hospital', 'steth', 'heart', 'pills', 'syringe', 'baby', 'tooth', 'ambulance', 'money', 'users', 'user', 'building', 'school', 'home', 'calendar', 'clipboard', 'file', 'book', 'db', 'list', 'tabs', 'folder', 'link', 'star', 'flag', 'bell', 'comment', 'video', 'laptop', 'gear', 'shield'];
+export const COLORS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal', 'gray'];
+/** ตัวเลือกไอคอนและสี คืน {node, value()} */
+export function lookPicker(ic, color) {
+  let now = [ic, color];
+  const node = h('div', { class: 'look' });
+  const draw = () => node.replaceChildren(
+    h('div', { class: 'swatches', role: 'group', 'aria-label': 'สี' }, COLORS.map((c) => h('button', { type: 'button', class: 'swatch t-' + c, 'aria-label': 'สี ' + c, 'aria-pressed': String(c === now[1]), onclick: () => { now = [now[0], c]; draw(); } }))),
+    h('div', { class: 'icons', role: 'group', 'aria-label': 'ไอคอน' }, ICONS.map((i) => h('button', { type: 'button', 'aria-label': 'ไอคอน ' + i, 'aria-pressed': String(i === now[0]), onclick: () => { now = [i, now[1]]; draw(); } }, tile(i, i === now[0] ? now[1] : 'gray')))));
+  draw();
+  return { node, value: () => ({ icon: now[0], color: now[1] }) };
+}
+export const grip = (label) => h('button', { type: 'button', class: 'grip', 'aria-label': `ลากเพื่อย้าย ${label} หรือกดลูกศรขึ้นลง`, title: 'ลากเพื่อย้าย' }, icon('grip'));
+/** ลากสลับตำแหน่งด้วยเมาส์หรือนิ้ว และปุ่มลูกศร
+ * root มีกล่องรับ [data-drop] ลูกตรงของกล่องคือรายการที่มี .grip; accept(กล่อง, รายการ) บอกว่าวางได้ไหม; done() ถูกเรียกเมื่อตำแหน่งเปลี่ยน */
+export function sortable(root, done, accept = () => true) {
+  const drops = (item) => [root, ...root.querySelectorAll('[data-drop]')].filter((d) => d.hasAttribute('data-drop') && !item.contains(d) && accept(d, item));
+  const itemOf = (g) => { let e = g; while (e && !(e.parentElement && e.parentElement.hasAttribute('data-drop'))) e = e.parentElement; return e; };
+  root.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.grip'); if (!g || e.button) return;
+    const item = itemOf(g), from = item.parentElement, next = item.nextSibling, ok = drops(item); let last = e, moving = true;
+    e.preventDefault(); item.classList.add('dragging'); document.body.classList.add('is-dragging');
+    const place = () => {
+      const at = document.elementFromPoint(last.clientX, last.clientY); let box = at && at.closest('[data-drop]');
+      while (box && !ok.includes(box)) box = box.parentElement && box.parentElement.closest('[data-drop]');
+      if (!box || !root.contains(box)) return;
+      const over = [...box.children].find((c) => c !== item && c.contains(at));
+      if (!over) { if (!box.children.length || (item.parentElement !== box && !box.contains(item))) box.append(item); return; }
+      const r = over.getBoundingClientRect(), flow = getComputedStyle(box).display === 'grid' && r.width < box.clientWidth * .7;
+      const after = flow ? last.clientX > r.left + r.width / 2 : last.clientY > r.top + r.height / 2, ref = after ? over.nextSibling : over;
+      if (ref !== item && !(ref === item.nextSibling && item.parentElement === box)) box.insertBefore(item, ref);
+    };
+    const roll = () => { if (!moving) return; const y = last.clientY, d = y < 90 ? -12 : y > innerHeight - 60 ? 12 : 0; if (d) { const sc = root.closest('dialog') || window; sc.scrollBy(0, d); place(); } requestAnimationFrame(roll); };
+    const move = (x) => { last = x; place(); };
+    const end = (cancel) => {
+      moving = false; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', stop); removeEventListener('keydown', esc, true);
+      item.classList.remove('dragging'); document.body.classList.remove('is-dragging');
+      if (cancel) from.insertBefore(item, next); else if (item.parentElement !== from || item.nextSibling !== next) done(item);
+    };
+    const up = () => end(false), stop = () => end(true), esc = (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(true); } };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', stop); addEventListener('keydown', esc, true); requestAnimationFrame(roll);
+  });
+  root.addEventListener('keydown', (e) => {
+    const g = e.target.closest('.grip'), dir = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!g || !dir) return;
+    e.preventDefault();
+    const item = itemOf(g), box = item.parentElement, near = dir < 0 ? item.previousElementSibling : item.nextElementSibling;
+    if (near) box.insertBefore(item, dir < 0 ? near : near.nextSibling);
+    else { const all = drops(item), to = all[all.indexOf(box) + dir]; if (!to) return; if (dir < 0) to.append(item); else to.prepend(item); }
+    done(item); 
+  });
 }

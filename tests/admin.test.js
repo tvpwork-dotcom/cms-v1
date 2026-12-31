@@ -97,7 +97,7 @@ test('คำสั่งผิดรูปแบบและข้อผิด�
 test('ตารางสิทธิ์: ทุกระดับเรียกได้เฉพาะคำสั่งของตัวเอง ทดสอบทุกคู่ที่เซิร์ฟเวอร์', () => {
   const s = scenario(), t = s.start(), boot = s.admin(t, 'admin.boot');
   const NEED = { 'admin.users.action': 'users.manage', 'admin.users.create': 'users.manage', 'admin.users.edit': 'users.manage', 'admin.users.sites': 'users.manage', 'admin.users.totp': 'users.manage', 'admin.users.role': 'roles.manage', 'admin.policy.save': 'policy.manage',
-    'admin.site.save': 'sites.manage', 'admin.enter': 'sites.enter', 'admin.backup': 'system.manage', 'admin.legacy.compare': 'system.manage', 'admin.legacy.import': 'system.manage' };
+    'admin.site.save': 'sites.manage', 'admin.sites.bulk': 'sites.manage', 'admin.menu.save': 'menu.manage', 'admin.webs.add': 'webs.manage', 'admin.webs.edit': 'webs.manage', 'admin.webs.state': 'webs.manage', 'admin.webs.init': 'webs.manage', 'admin.webs.order': 'webs.manage', 'admin.enter': 'sites.enter', 'admin.backup': 'system.manage', 'admin.legacy.compare': 'system.manage', 'admin.legacy.import': 'system.manage' };
   assert.deepEqual(Object.keys(s.cms.ctx.ADMIN_ACTIONS).sort(), Object.keys(NEED).concat('admin.boot').sort(), 'คำสั่งใหม่ต้องระบุสิทธิ์');
   assert.deepEqual(Object.keys(boot.levels), ['owner', 'admin', 'user_admin', 'site_admin', 'auditor']);
   for (const role of ['admin', 'user_admin', 'site_admin', 'auditor']) {
@@ -105,7 +105,7 @@ test('ตารางสิทธิ์: ทุกระดับเรียก
     const w = s.login(s.cms, W, 'cms').session, b = s.admin(w, 'admin.boot'), can = boot.levels[role].can;
     assert.equal(b.users.length > 0, can.includes('users.view'), role);
     assert.equal(Object.keys(b.statuses).length > 0, can.includes('sites.view'), role);
-    if (!can.includes('audit.view')) assert.ok(b.audit.every((r) => r[2] === 'site'), role);
+    if (!can.includes('audit.view')) assert.ok(b.audit.every((r) => /^(site|web_)/.test(r[2])), role);
     if (!can.includes('users.view')) assert.doesNotMatch(JSON.stringify(b), /malee@/, role);
     for (const [a, need] of Object.entries(NEED)) assert.equal(/ไม่มีสิทธิ์/.test(s.admin(w, a, {}).message || ''), !can.includes(need), role + ' ' + a);
   }

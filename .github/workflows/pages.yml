@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node --test tests/*.test.js
+      - run: node tools/build-connect.js # ใส่ apiUrl จาก config.js ลงใน connect.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with: { path: frontend }
