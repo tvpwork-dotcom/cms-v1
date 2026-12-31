@@ -50,7 +50,7 @@ var ADMIN_ACTIONS = {
     if (!run) throw new UserError_('คำสั่งไม่ถูกต้อง');
     return locked_(function () {
       var users = rows_('USERS'), picked = pick_(users, q.emails, me, true);
-      if (q.do === 'temppass' && picked.length > 1) throw new UserError_('ส่งรหัสชั่วคราวได้ทีละคน');
+      if (q.do === 'temppass' && picked.length > 1) throw new UserError_('รีเซ็ตรหัสผ่านได้ทีละคน');
       run(picked, users);
       audit_(me.email, q.do, names_(picked), '', '');
       return ok_({ users: users_() });
@@ -68,7 +68,7 @@ var ADMIN_ACTIONS = {
       setSites_(u, list, q.future === true);
       users.push(u);
       write_('USERS', users);
-      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site);
+      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site, 'ผู้ดูแลสร้างบัญชีให้คุณแล้ว');
       if (sent) write_('USERS', users);
       audit_(me.email, 'create', u.email, '', sent ? 'ส่งรหัสชั่วคราวแล้ว' : 'ยังไม่ได้ส่งรหัส');
       return ok_({ users: users_(), sent: !!sent });
@@ -223,9 +223,9 @@ var USER_ACTIONS = {
     if (mode_() !== 'live' && !u.role) throw new UserError_('โหมดคู่ขนานไม่ส่งอีเมลถึงสมาชิกจริง ให้ใช้หน้าสมาชิกเดิม');
     if (bump_('reset:' + sha_(u.email), 3600) > RESET_PER_HOUR) throw new UserError_('ส่งให้บัญชีนี้ครบจำนวนต่อชั่วโมงแล้ว');
     var site = u.role ? CMS : homeSite_(u);
-    if (!sendTemp_(users, u, site)) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
+    if (!sendTemp_(users, u, site, 'ผู้ดูแลรีเซ็ตรหัสผ่านให้คุณ รหัสผ่านเดิมใช้ไม่ได้แล้ว')) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
     // ส่งอีเมลสำเร็จแล้วจึงยกเลิกรหัสเดิมและตัดการเข้าใช้ทุกเครื่อง
-    u.hash = ''; u.reset_hash = ''; u.reset_expires = '';
+    u.hash = '';
     write_('USERS', users);
     dropSessions_(u.email);
     clear_(failKey_(u.email));

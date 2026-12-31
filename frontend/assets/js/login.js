@@ -9,7 +9,7 @@ export const newPassword = (label) => [
   field('again', 'ยืนยันรหัสผ่านใหม่', { type: 'password', maxlength: '64', autocomplete: 'new-password' })];
 const code = () => field('code', 'รหัส 6 หลัก', { inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: '6', autocomplete: 'one-time-code', class: 'code' });
 
-export function loginPage(root, done, message) {
+export function loginPage(root, done, message, resetToken = '') {
   let pending = null, ticket = '';
   const card = h('div', { class: 'login-card' });
   const steps = {
@@ -19,7 +19,8 @@ export function loginPage(root, done, message) {
     totp: () => ['phone', 'violet', 'ยืนยันตัวตนขั้นที่ 2', 'เปิดแอป Google Authenticator แล้วกรอกรหัส 6 หลัก', [code()], 'ยืนยันรหัส', ['login', 'กลับไปเข้าสู่ระบบ']],
     setup: (r) => ['shield', 'teal', 'ตั้งค่า Google Authenticator', 'ผู้ดูแลทุกคนต้องใช้ 2 ชั้น สแกน QR ในแอป แล้วกรอกรหัส 6 หลัก', [qr(r), code()], 'ยืนยันรหัส', ['login', 'กลับไปเข้าสู่ระบบ']],
     newpassword: () => ['key', 'orange', 'ตั้งรหัสผ่านใหม่', 'ต้องตั้งรหัสใหม่ก่อนเข้าใช้', newPassword('รหัสผ่านใหม่'), 'บันทึกและเข้าใช้', ['login', 'กลับไปเข้าสู่ระบบ']],
-    forgot: () => ['mail', 'pink', 'ลืมรหัสผ่าน', 'ระบบจะส่งรหัสชั่วคราวไปที่อีเมลของบัญชี', [field('email', 'อีเมล', { type: 'email', maxlength: '254', autocomplete: 'username' })], 'ส่งรหัสชั่วคราว', ['login', 'กลับไปเข้าสู่ระบบ']]
+    forgot: () => ['mail', 'pink', 'ลืมรหัสผ่าน', 'ระบบจะส่งลิงก์ตั้งรหัสใหม่ พร้อมรหัสชั่วคราว ไปที่อีเมลของบัญชี', [field('email', 'อีเมล', { type: 'email', maxlength: '254', autocomplete: 'username' })], 'ส่งลิงก์ทางอีเมล', ['login', 'กลับไปเข้าสู่ระบบ']],
+    reset: () => ['key', 'orange', 'ตั้งรหัสผ่านใหม่', 'ลิงก์จากอีเมลใช้ได้ครั้งเดียว ภายใน 30 นาที', newPassword('รหัสผ่านใหม่'), 'บันทึกรหัสผ่านใหม่', ['forgot', 'ขอลิงก์ใหม่']]
   };
   /* QR วาดในเครื่อง ไม่ส่งรหัสลับออกไปที่อื่น */
   function qr(r) {
@@ -45,7 +46,8 @@ export function loginPage(root, done, message) {
     card.querySelector('input').focus();
   }
   async function submit(name, q, msg) {
-    if (name === 'forgot') { const r = await post({ action: 'forgot', mode: 'temp', site: 'cms', ...q }); return r.ok ? show('login', r.message, true) : (msg.textContent = r.message); }
+    if (name === 'forgot') { const r = await post({ action: 'forgot', mode: 'temp', site: 'cms', ...q }); return r.ok ? show('login', 'ถ้าอีเมลนี้มีบัญชีที่ใช้งานได้ ระบบส่งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราวให้แล้ว ใช้ได้ 30 นาที', true) : (msg.textContent = r.message); }
+    if (name === 'reset') { const r = await post({ action: 'reset', token: resetToken, ...q }); return r.ok ? show('login', r.message, true) : (msg.className = 'msg', msg.textContent = r.message); }
     const body = name === 'newpassword' ? { action: 'newpassword', ticket, site: 'cms', ...q } : { action: 'login', site: 'cms', ...pending, ...q };
     const r = await post(body);
     if (r.ok) { token.set(r.session); pending = null; return done(); }
@@ -63,5 +65,5 @@ export function loginPage(root, done, message) {
       h('small', {}, 'พัฒนาโดย กลุ่มงานประกันสุขภาพยุทธศาสตร์ โรงพยาบาลแม่สะเรียง')),
     h('section', { class: 'login-side' }, card)));
   if (!config.apiUrl) return card.replaceChildren(tile('info', 'orange'), h('h1', {}, 'ยังไม่ได้เชื่อมต่อหลังบ้าน'), h('p', { class: 'sub' }, 'ใส่ URL ของ Apps Script ในไฟล์ config.js ช่อง apiUrl ตามคู่มือติดตั้ง'));
-  show('login', message);
+  show(resetToken ? 'reset' : 'login', message);
 }

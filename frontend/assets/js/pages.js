@@ -74,9 +74,9 @@ function personRow(u) {
 const ACT = {
   approve: ['อนุมัติ', 'อนุมัติแล้ว'], disable: ['ปิดใช้งาน', 'ปิดใช้งานแล้ว และตัดการเข้าใช้ทุกเครื่อง'], delete: ['ลบบัญชี', 'ลบแล้ว'], unlock: ['ปลดล็อก', 'ปลดล็อกแล้ว'],
   signout: ['ออกจากระบบทุกเครื่อง', 'ตัดการเข้าใช้ทุกเครื่องแล้ว'],
-  reset2fa: ['รีเซ็ต 2 ชั้น', 'รีเซ็ตแล้ว ผู้ใช้ต้องสแกน QR ใหม่'], temppass: ['ส่งรหัสชั่วคราว', 'ส่งรหัสชั่วคราวไปที่อีเมลแล้ว รหัสเดิมใช้ไม่ได้']
+  reset2fa: ['รีเซ็ต 2 ชั้น', 'รีเซ็ตแล้ว ผู้ใช้ต้องสแกน QR ใหม่'], temppass: ['รีเซ็ตรหัสผ่าน', 'ส่งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราวไปที่อีเมลแล้ว รหัสเดิมใช้ไม่ได้']
 };
-const WARN = { signout: 'บัญชียังใช้ได้ ผู้ใช้ต้องเข้าสู่ระบบใหม่', disable: 'ผู้ใช้จะเข้าไม่ได้ทันที เปิดกลับได้ด้วยการอนุมัติอีกครั้ง', delete: 'ลบแล้วเรียกคืนไม่ได้ ผู้ใช้ต้องลงทะเบียนใหม่', reset2fa: 'ทำเมื่อยืนยันแล้วว่าเป็นเจ้าของบัญชีจริง ผู้ใช้จะหลุดจากระบบและต้องตั้งแอปใหม่', temppass: 'รหัสผ่านเดิมจะใช้ไม่ได้ และผู้ใช้หลุดจากระบบทุกเครื่อง' };
+const WARN = { signout: 'บัญชียังใช้ได้ ผู้ใช้ต้องเข้าสู่ระบบใหม่', disable: 'ผู้ใช้จะเข้าไม่ได้ทันที เปิดกลับได้ด้วยการอนุมัติอีกครั้ง', delete: 'ลบแล้วเรียกคืนไม่ได้ ผู้ใช้ต้องลงทะเบียนใหม่', reset2fa: 'ทำเมื่อยืนยันแล้วว่าเป็นเจ้าของบัญชีจริง ผู้ใช้จะหลุดจากระบบและต้องตั้งแอปใหม่', temppass: 'ระบบส่งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราวไปที่อีเมลของผู้ใช้ ใช้ได้ 30 นาที รหัสผ่านเดิมจะใช้ไม่ได้ และผู้ใช้หลุดจากระบบทุกเครื่อง' };
 async function userAction(list, what, title) {
   const [label, done] = ACT[what];
   if (!await confirmBox({ title: `${title || label} ${list.length > 1 ? list.length + ' บัญชี' : full(list[0])}`, text: WARN[what], lines: list.map((u) => u.email), yes: title ? 'ยืนยัน' : label, danger: ['delete', 'disable'].includes(what) })) return false;
@@ -168,14 +168,14 @@ function bulkTotp(list) {
 function profile(u, after) {
   const input = (k, label, type = 'text') => h('label', { class: 'field' }, h('span', {}, label), h('input', { name: k, type, required: true, maxlength: type === 'email' ? '254' : '100', value: u ? u[k] : '', disabled: !!u && k === 'email', autocomplete: 'off' }));
   const sites = u ? null : siteChecks([]), f = h('form', { onsubmit: (e) => e.preventDefault() }, input('email', 'อีเมล', 'email'), h('div', { class: 'two' }, input('first', 'ชื่อ'), input('last', 'สกุล')), input('position', 'ตำแหน่ง'), input('org', 'หน่วยงาน'),
-    sites && [h('b', {}, 'เว็บที่ใช้ได้'), sites.node, h('p', { class: 'note' }, S.data.mode === 'live' ? 'บัญชีใช้ได้ทันที ระบบส่งรหัสชั่วคราว (อายุ 30 นาที) ไปที่อีเมลนี้ ถ้าหมดอายุให้ผู้ใช้กด "ลืมรหัสผ่าน"' : 'โหมดคู่ขนานเป็นการทดลอง ไม่ส่งอีเมล และเว็บเดิมจะไม่เห็นบัญชีนี้')]);
+    sites && [h('b', {}, 'เว็บที่ใช้ได้'), sites.node, h('p', { class: 'note' }, S.data.mode === 'live' ? 'บัญชีใช้ได้ทันที ระบบส่งลิงก์ตั้งรหัสผ่านและรหัสชั่วคราว (อายุ 30 นาที) ไปที่อีเมลนี้ ถ้าหมดอายุให้ผู้ใช้กด "ลืมรหัสผ่าน"' : 'โหมดคู่ขนานเป็นการทดลอง ไม่ส่งอีเมล และเว็บเดิมจะไม่เห็นบัญชีนี้')]);
   form(u ? 'แก้ไขข้อมูลผู้ใช้' : 'เพิ่มผู้ใช้', u ? 'pen' : 'userAdd', 'blue', f, 'บันทึก', async () => {
     if (!f.reportValidity()) return false;
     const q = Object.fromEntries(new FormData(f));
     if (u) q.email = u.email; else { q.sites = sites.values(); q.future = sites.future(); if (!q.sites.length) { toast('เลือกอย่างน้อยหนึ่งเว็บ', true); return false; } }
     const x = await act(u ? 'admin.users.edit' : 'admin.users.create', q);
     if (!x) return false;
-    toast(u ? 'บันทึกข้อมูลแล้ว' : x.sent ? 'เพิ่มผู้ใช้แล้ว ส่งรหัสชั่วคราวไปที่อีเมลแล้ว' : 'เพิ่มผู้ใช้แล้ว ยังไม่ได้ส่งรหัสทางอีเมล');
+    toast(u ? 'บันทึกข้อมูลแล้ว' : x.sent ? 'เพิ่มผู้ใช้แล้ว ส่งลิงก์ตั้งรหัสผ่านไปที่อีเมลแล้ว' : 'เพิ่มผู้ใช้แล้ว ยังไม่ได้ส่งรหัสทางอีเมล');
     redraw(); if (after) after(); return true;
   });
 }
@@ -204,7 +204,7 @@ function drawer(email) {
         strong && [h('h3', {}, 'จัดการบัญชี'), h('div', { class: 'row wrap' },
           u.status !== 'ACTIVE' && button('อนุมัติ', { kind: 'good', ic: 'userOk', onclick: run('approve') }),
           u.blocked && button('ปลดล็อก', { kind: 'primary', ic: 'unlock', onclick: run('unlock') }),
-          u.status === 'ACTIVE' && button('ส่งรหัสชั่วคราว', { kind: 'soft', ic: 'mail', onclick: run('temppass') }),
+          u.status === 'ACTIVE' && button('รีเซ็ตรหัสผ่าน', { kind: 'soft', ic: 'mail', onclick: run('temppass') }),
           u.status === 'ACTIVE' && button('ออกจากระบบทุกเครื่อง', { kind: 'soft', ic: 'out', onclick: run('signout') }),
           u.totp && button('รีเซ็ต 2 ชั้น', { kind: 'soft', ic: 'phone', onclick: run('reset2fa') }),
           u.status === 'ACTIVE' && button('ปิดใช้งาน', { kind: 'soft red', ic: 'ban', onclick: run('disable') }),

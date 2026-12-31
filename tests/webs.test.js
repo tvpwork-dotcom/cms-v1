@@ -39,12 +39,18 @@ test('เก็บเข้าคลัง คืน และลบ: เข้�
   const s = scenario(), t = s.start(), st = (d, id) => s.admin(t, 'admin.webs.state', { ids: id, do: d });
   s.admin(t, 'admin.webs.add', { webs: [web('newweb')], grant: 'all' });
   const tok = s.login(s.cms, M, 'newweb').session;
-  assert.match(st('archive', 'v2').message, /เว็บเดิม/); assert.match(st('delete', 'newweb').message, /ต้องเก็บเข้าคลังก่อน/);
+  assert.match(st('delete', 'v2').message, /ลบถาวรไม่ได้/); assert.match(st('archive', 'v1').message, /ระงับ/);
+  s.admin(t, 'admin.users.role', { email: W, role: 'admin' }); const w = s.login(s.cms, W, 'cms').session;
+  assert.match(s.admin(w, 'admin.webs.state', { ids: 'v2', do: 'archive' }).message, /เฉพาะเจ้าของระบบ/);
+  assert.equal(st('archive', 'v2').ok, true); assert.equal(s.login(s.cms, M, 'v2').ok, false); assert.equal(st('restore', 'v2').ok, true); assert.equal(s.login(s.cms, M, 'v2').ok, true);
   assert.equal(st('archive', 'newweb').ok, true); assert.equal(s.cms.call({ action: 'whoami', session: tok, site: 'newweb' }).ok, false);
   s.admin(t, 'admin.users.sites', { emails: M, sites: ['v2'] });
   st('restore', 'newweb'); assert.equal(s.login(s.cms, M, 'newweb').ok, true, 'แก้สิทธิ์ระหว่างอยู่ในคลัง ไม่ทำให้สิทธิ์เดิมหาย');
   st('archive', 'newweb'); assert.equal(st('delete', 'newweb').ok, true);
   s.admin(t, 'admin.webs.add', { webs: [web('newweb')] }); assert.equal(s.login(s.cms, M, 'newweb').ok, false);
+  assert.equal(st('delete', 'newweb').ok, true, 'ลบได้เลยโดยไม่ต้องเก็บเข้าคลังก่อน');
+  const n = s.w.commits.length, r = s.admin(t, 'admin.webs.add', { webs: [web('onlylink')], start: 'link' });
+  assert.equal(r.ok, true); assert.equal(s.w.commits.length, n, 'ลิงก์อย่างเดียวไม่สร้างไฟล์สถานะ'); assert.equal(boot(s, t).statuses.onlylink, undefined);
 });
 test('100 เว็บ: อ่านสถานะใช้คำขอ GitHub น้อย สั่งพร้อมกันเป็น commit เดียว', () => {
   const s = scenario(), t = s.start(), webs = Array.from({ length: 100 }, (_, i) => web('web-' + i));

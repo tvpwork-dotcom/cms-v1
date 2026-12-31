@@ -82,8 +82,29 @@ test('อีเมล: คู่ขนานส่งถึงผู้ดูแ
   assert.equal(s.admin(n.session, 'admin.boot').ok, true);
   s.cms.props.MODE = 'live';
   assert.equal(s.admin(n.session, 'admin.users.action', { emails: M, do: 'temppass' }).ok, true);
-  assert.equal(s.w.mails.pop().to, M);
+  const mail = s.w.mails.pop(), link = mail.body.match(/#reset=(\w+)/)[1], pass = mail.body.match(/ชั่วคราว: (\w+)/)[1];
+  assert.equal(mail.to, M);
+  assert.doesNotMatch(mail.body, /รหัสผ่านเดิมยังใช้ได้/);
   assert.equal(s.login(s.cms, M, 'v2').ok, false, 'รหัสเดิมถูกยกเลิก');
+  assert.equal(s.cms.call({ action: 'reset', token: link, password: 'Zx876543' }).ok, true, 'ลิงก์จากผู้ดูแลใช้ได้');
+  assert.equal(s.cms.call({ action: 'reset', token: link, password: 'Zx876543' }).ok, false, 'ใช้ได้ครั้งเดียว');
+  assert.equal(s.login(s.cms, M, 'v2', pass).ok, false, 'ใช้ลิงก์แล้วรหัสชั่วคราวหมดผล');
+  assert.equal(s.login(s.cms, M, 'v2', 'Zx876543').ok, true);
+});
+test('ลืมรหัสผ่าน: อีเมลเดียวมีลิงก์และรหัสชั่วคราว ใช้อย่างหนึ่งแล้วอีกอย่างหมดผล และหมดอายุ 30 นาที', () => {
+  const s = scenario(); s.start(); s.cms.props.MODE = 'live';
+  const ask = () => { s.cms.call({ action: 'forgot', email: M, mode: 'temp', site: 'v2' }); const b = s.w.mails.pop().body; return [b.match(/(https\S+)#reset=(\w+)/), b.match(/ชั่วคราว: (\w+)/)[1]]; };
+  let [link, pass] = ask();
+  assert.equal(link[1], 'https://health-checkup-mrh70-v2.datamindsets.net/');
+  assert.equal(JSON.stringify(s.user(s.cms, M)).includes(link[2]), false, 'ชีตเก็บเฉพาะ hash');
+  const r = s.login(s.cms, M, 'v2', pass);
+  assert.equal(s.cms.call({ action: 'newpassword', ticket: r.ticket, password: 'Qw987654', site: 'v2' }).ok, true);
+  assert.equal(s.cms.call({ action: 'reset', token: link[2], password: 'Zx876543' }).ok, false, 'ใช้รหัสชั่วคราวแล้วลิงก์หมดผล');
+  [link] = ask(); assert.equal(s.login(s.cms, M, 'v2', 'Qw987654').ok, true);
+  assert.equal(s.cms.call({ action: 'reset', token: link[2], password: 'Zx876543' }).ok, false, 'จำรหัสเดิมได้แล้วลิงก์หมดผล');
+  [link, pass] = ask(); s.w.clock += 30 * 60000 + 1;
+  assert.equal(s.cms.call({ action: 'reset', token: link[2], password: 'Zx876543' }).ok, false);
+  assert.equal(s.login(s.cms, M, 'v2', pass).ok, false);
 });
 test('คำสั่งผิดรูปแบบและข้อผิดพลาดภายในไม่เผยรายละเอียด', () => {
   const s = scenario(), t = s.start();

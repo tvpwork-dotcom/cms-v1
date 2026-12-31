@@ -125,7 +125,7 @@ var ACTIONS = {
         CacheService.getScriptCache().put('change:' + sha_(ticket), JSON.stringify([email, u.temp_hash]), TICKET_SECONDS);
         return no_(MSG.newPassword, { need: 'newpassword', ticket: ticket });
       }
-      clearTemp_(u); // จำรหัสเดิมได้ = ยกเลิกรหัสชั่วคราว
+      clearTemp_(u); u.reset_hash = ''; u.reset_expires = ''; // จำรหัสเดิมได้ = ยกเลิกรหัสชั่วคราวและลิงก์
       // บอกเรื่องสิทธิ์หลังยืนยันตัวตนครบแล้วเท่านั้น
       var site = siteKey_(q.site), can = allowed_(u, site);
       if (can) u.last_login = stamp_();

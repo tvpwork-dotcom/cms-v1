@@ -97,5 +97,16 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   const a = await open({ width: 1440, height: 900 }); await signIn(a, W);
   assert.equal(await a.$('nav a[href="#/users"]'), null); assert.doesNotMatch(await a.textContent('body'), /malee@/); await go(a, 'sites'); assert.ok(await a.$('tbody input[type=checkbox]')); await a.evaluate(() => { location.hash = '#/users'; }); await a.waitForSelector('nav a[href="#/overview"][aria-current]');
   assert.deepEqual(errors, []); ok('ผู้ดูแลเว็บเห็นเฉพาะเมนูเว็บ เปิดหน้าผู้ใช้ตรงๆ ไม่ได้');
+  // ลืมรหัสผ่าน: ขอลิงก์ เปิดจากอีเมล ตั้งรหัสใหม่ แล้วเข้าด้วยรหัสใหม่
+  const f = await open({ width: 390, height: 844 }); await f.goto(url); await f.click('.linkish'); await shot(f, 'mobile-forgot'); await f.fill('[name=email]', s.OWNER); await f.click('button[type=submit]'); await f.waitForSelector('.msg.good:has-text("ส่งลิงก์ตั้งรหัสใหม่")');
+  const hash = s.w.mails.at(-1).body.match(/#reset=\w+/)[0]; await f.goto(url + hash); await f.waitForSelector('[name=again]'); assert.equal(await f.evaluate(() => location.hash), ''); assert.ok(await wide(f) <= 0); await shot(f, 'mobile-reset');
+  await f.fill('[name=password]', 'Zx876543'); await f.fill('[name=again]', 'Zx876543'); await f.click('button[type=submit]'); await f.waitForSelector('.msg.good:has-text("ตั้งรหัสผ่านใหม่แล้ว")');
+  await signIn(f, s.OWNER, 'Zx876543'); await f.evaluate((x) => { location.hash = x; }, hash); await f.waitForSelector('[name=again]'); await f.fill('[name=password]', 'Zx876543'); await f.fill('[name=again]', 'Zx876543'); await f.click('button[type=submit]');
+  await f.waitForSelector('.msg:not(.good):has-text("ขอลิงก์ใหม่")'); ok('ลืมรหัสผ่าน: ตั้งรหัสใหม่จากลิงก์ในอีเมลได้ และลิงก์ใช้ซ้ำไม่ได้');
+  // ลบเว็บออกจากระบบ และใส่ลิงก์เว็บที่ยังไม่มี
+  const x = f; await signIn(x, s.OWNER, 'Zx876543'); await go(x, 'webs'); await x.click('.web[data-id=site-1] .btn.red'); await x.waitForSelector('dialog.box:has-text("ตัวเว็บจริงไม่ถูกลบ")'); await yes(x); await toast(x, /ลบออกจากระบบแล้ว/); assert.equal(await x.$('.web[data-id=site-1]'), null); assert.equal(await x.$('.web[data-id=v2] .btn.red'), null);
+  await x.click('text="เพิ่มหลายเว็บ"'); await x.click('text=/ใส่ลิงก์เว็บอื่นที่ยังไม่มี 8 เว็บ/'); assert.ok(await x.isChecked('dialog.box [name=start][value=link]')); const commits = s.w.commits.length; await yes(x); await toast(x, /เพิ่ม 8 เว็บแล้ว/); assert.equal(s.w.commits.length, commits);
+  await go(x, 'hub'); assert.match(await x.textContent('.app:has([href="https://ppfmhs1.datamindsets.net/"])'), /ลิงก์อย่างเดียว/); assert.ok(await wide(x) <= 0); ok('ลบเว็บที่ไม่ใช้ และใส่ลิงก์เว็บที่ยังไม่มีในคลิกเดียว');
+  assert.deepEqual(errors, []);
   await browser.close(); server.close(); console.log(`ผ่าน ${n} ข้อ`);
 })().catch((e) => { console.error(e); process.exit(1); });

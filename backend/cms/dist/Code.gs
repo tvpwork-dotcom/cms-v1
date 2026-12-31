@@ -251,13 +251,17 @@ function tempPassword_() {
   for (var i = out.length - 1; i > 0; i--) { var j = r[n++] % (i + 1), t = out[i]; out[i] = out[j]; out[j] = t; }
   return out.join('');
 }
-/** เก็บเฉพาะ hash แล้วส่งรหัสทางอีเมล รหัสเดิมยังใช้ได้จนกว่าจะตั้งรหัสใหม่ */
-function sendTemp_(users, u, site) {
-  var password = tempPassword_();
-  u.temp_salt = random_(); u.temp_hash = hash_(password, u.temp_salt); u.temp_expires = String(now_() + RESET_MS);
+/** อีเมลฉบับเดียวมีทั้งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราว เลือกใช้อย่างใดอย่างหนึ่ง ใช้แล้วอีกอย่างหมดผล; ชีตเก็บเฉพาะ hash
+ *  note = เหตุผลที่ส่ง (ไม่ระบุ = เจ้าของบัญชีขอเอง รหัสเดิมยังใช้ได้จนกว่าจะตั้งรหัสใหม่) */
+function sendTemp_(users, u, site, note) {
+  var password = tempPassword_(), token = random_(), expires = String(now_() + RESET_MS), url = siteUrl_(site);
+  u.temp_salt = random_(); u.temp_hash = hash_(password, u.temp_salt); u.temp_expires = expires;
+  u.reset_hash = sha_(token); u.reset_expires = expires;
   write_('USERS', users);
-  return mail_(u.email, 'รหัสผ่านชั่วคราว', 'รหัสผ่านชั่วคราว: ' + password + '\n\nใช้ได้ภายใน 30 นาที เข้าสู่ระบบแล้วต้องตั้งรหัสผ่านใหม่ทันที\n' + siteUrl_(site) +
-    '\n\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้ ห้ามส่งรหัสนี้ให้ผู้อื่น');
+  return mail_(u.email, 'ตั้งรหัสผ่านใหม่', (note || 'มีการขอตั้งรหัสผ่านใหม่ของบัญชีนี้') + '\nเลือกทำวิธีใดวิธีหนึ่งภายใน 30 นาที\n\n' +
+    'วิธีที่ 1 เปิดลิงก์แล้วตั้งรหัสผ่านใหม่ (ใช้ได้ครั้งเดียว)\n' + url + '#reset=' + token + '\n\n' +
+    'วิธีที่ 2 เข้าสู่ระบบด้วยรหัสผ่านชั่วคราว แล้วตั้งรหัสผ่านใหม่ทันที\nรหัสผ่านชั่วคราว: ' + password + '\nเข้าสู่ระบบที่ ' + url + '\n\n' +
+    (note ? '' : 'ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้\n') + 'ห้ามส่งลิงก์หรือรหัสนี้ให้ผู้อื่น');
 }
 /* ---------- ยืนยันตัวตน 2 ชั้น (TOTP ตาม RFC 6238: SHA-1, 6 หลัก, 30 วินาที) ---------- */
 var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', TOTP_STEP = 30;
@@ -456,7 +460,7 @@ var ACTIONS = {
         CacheService.getScriptCache().put('change:' + sha_(ticket), JSON.stringify([email, u.temp_hash]), TICKET_SECONDS);
         return no_(MSG.newPassword, { need: 'newpassword', ticket: ticket });
       }
-      clearTemp_(u); // จำรหัสเดิมได้ = ยกเลิกรหัสชั่วคราว
+      clearTemp_(u); u.reset_hash = ''; u.reset_expires = ''; // จำรหัสเดิมได้ = ยกเลิกรหัสชั่วคราวและลิงก์
       // บอกเรื่องสิทธิ์หลังยืนยันตัวตนครบแล้วเท่านั้น
       var site = siteKey_(q.site), can = allowed_(u, site);
       if (can) u.last_login = stamp_();
@@ -649,7 +653,7 @@ var ADMIN_ACTIONS = {
     if (!run) throw new UserError_('คำสั่งไม่ถูกต้อง');
     return locked_(function () {
       var users = rows_('USERS'), picked = pick_(users, q.emails, me, true);
-      if (q.do === 'temppass' && picked.length > 1) throw new UserError_('ส่งรหัสชั่วคราวได้ทีละคน');
+      if (q.do === 'temppass' && picked.length > 1) throw new UserError_('รีเซ็ตรหัสผ่านได้ทีละคน');
       run(picked, users);
       audit_(me.email, q.do, names_(picked), '', '');
       return ok_({ users: users_() });
@@ -667,7 +671,7 @@ var ADMIN_ACTIONS = {
       setSites_(u, list, q.future === true);
       users.push(u);
       write_('USERS', users);
-      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site);
+      var site = homeSite_(u), sent = mode_() === 'live' && sendTemp_(users, u, site, 'ผู้ดูแลสร้างบัญชีให้คุณแล้ว');
       if (sent) write_('USERS', users);
       audit_(me.email, 'create', u.email, '', sent ? 'ส่งรหัสชั่วคราวแล้ว' : 'ยังไม่ได้ส่งรหัส');
       return ok_({ users: users_(), sent: !!sent });
@@ -822,9 +826,9 @@ var USER_ACTIONS = {
     if (mode_() !== 'live' && !u.role) throw new UserError_('โหมดคู่ขนานไม่ส่งอีเมลถึงสมาชิกจริง ให้ใช้หน้าสมาชิกเดิม');
     if (bump_('reset:' + sha_(u.email), 3600) > RESET_PER_HOUR) throw new UserError_('ส่งให้บัญชีนี้ครบจำนวนต่อชั่วโมงแล้ว');
     var site = u.role ? CMS : homeSite_(u);
-    if (!sendTemp_(users, u, site)) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
+    if (!sendTemp_(users, u, site, 'ผู้ดูแลรีเซ็ตรหัสผ่านให้คุณ รหัสผ่านเดิมใช้ไม่ได้แล้ว')) throw new UserError_('ส่งอีเมลไม่สำเร็จ (อาจครบเพดานรายวัน)');
     // ส่งอีเมลสำเร็จแล้วจึงยกเลิกรหัสเดิมและตัดการเข้าใช้ทุกเครื่อง
-    u.hash = ''; u.reset_hash = ''; u.reset_expires = '';
+    u.hash = '';
     write_('USERS', users);
     dropSessions_(u.email);
     clear_(failKey_(u.email));
@@ -1220,7 +1224,7 @@ function webReply_(me, extra) {
   Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
   return ok_(o);
 }
-/** เพิ่มเว็บหนึ่งหรือหลายเว็บ ผิดเว็บเดียวก็ไม่เพิ่มเลย; grant = all ให้บัญชีที่ใช้งานได้ทุกคนเข้าได้; start = open ไม่บังคับล็อกอิน (เว็บเดิมที่เปิดสาธารณะอยู่) */
+/** เพิ่มเว็บหนึ่งหรือหลายเว็บ ผิดเว็บเดียวก็ไม่เพิ่มเลย; grant = all ให้บัญชีที่ใช้งานได้ทุกคนเข้าได้; start = open ไม่บังคับล็อกอิน (เว็บเดิมที่เปิดสาธารณะอยู่), link เก็บเป็นลิงก์อย่างเดียว ไม่สร้างไฟล์สถานะ */
 function addWebs_(q, me) {
   var list = Array.isArray(q.webs) ? q.webs : [];
   if (!list.length || list.length > 100) throw new UserError_('เพิ่มได้ครั้งละ 1 ถึง 100 เว็บ');
@@ -1249,7 +1253,7 @@ function addWebs_(q, me) {
       write_('USERS', users);
     }
     audit_(me.email, 'web_add', '', ids.length === 1 ? ids[0] : '', fresh.map(function (r) { return r.name; }).join(', ') + (q.grant === 'all' ? ' (ให้ทุกบัญชีเข้าได้)' : ''));
-    return webReply_(me, statusAfter_(ids, q.start === 'open'));
+    return webReply_(me, q.start === 'link' ? {} : statusAfter_(ids, q.start === 'open'));
   });
 }
 /** เว็บถูกเพิ่มแล้วแม้ GitHub ล่ม สร้างไฟล์สถานะทีหลังได้จากหน้าเว็บ */
@@ -1288,16 +1292,18 @@ function orderWebs_(q, me) {
     return ok_({ sites: siteList_(), audit: auditFor_(me) });
   });
 }
-/** archive: ซ่อนจากหน้าจัดการและล็อกอินไม่ได้ ค่าทั้งหมดยังอยู่; delete: ลบออกจากทะเบียนพร้อมสิทธิ์ ไฟล์สถานะใน GitHub ไม่ถูกลบ */
+/** archive: ซ่อนจากหน้าจัดการและล็อกอินไม่ได้ ค่าทั้งหมดยังอยู่; delete: ลบออกจากทะเบียนพร้อมสิทธิ์ ไฟล์สถานะใน GitHub ไม่ถูกลบ
+ * เว็บเดิม 4 เว็บผูกกับระบบสมาชิก: เจ้าของระบบเก็บเข้าคลังได้ แต่ลบถาวรไม่ได้ */
 function webState_(q, me) {
   var what = String(q.do), ids = [].concat(q.ids || []).map(String);
   if (['archive', 'restore', 'delete'].indexOf(what) < 0 || !ids.length) throw new UserError_('คำสั่งไม่ถูกต้อง');
   return locked_(function () {
     loadSites_(true);
     if (ids.some(function (k) { return !has_(SITES, k); })) throw new UserError_('ไม่พบเว็บนี้');
-    if (ids.some(function (k) { return SITES[k].locked || (what !== 'restore' && SITES[k].base); })) throw new UserError_('เว็บเดิมของระบบเก็บเข้าคลังหรือลบไม่ได้');
-    if (what === 'delete' && ids.some(function (k) { return !SITES[k].archived; })) throw new UserError_('ต้องเก็บเข้าคลังก่อนจึงลบได้');
-    var names = ids.map(function (k) { return SITES[k].name; }).join(', '), rows = webRows_();
+    if (ids.some(function (k) { return SITES[k].locked; })) throw new UserError_('เว็บนี้ระงับการใช้งานชั่วคราว แก้จาก CMS ไม่ได้');
+    if (what === 'delete' && ids.some(function (k) { return SITES[k].base; })) throw new UserError_('เว็บเดิมของระบบลบถาวรไม่ได้ ให้เก็บเข้าคลังแทน');
+    if (me.role !== 'owner' && ids.some(function (k) { return SITES[k].base; })) throw new UserError_('เฉพาะเจ้าของระบบเก็บเว็บเดิมของระบบเข้าคลังหรือนำกลับได้');
+    var names = ids.map(function (k) { return SITES[k].name + (what === 'delete' ? ' (' + k + ' ' + SITES[k].url + ')' : ''); }).join(', '), rows = webRows_();
     if (what === 'delete') {
       rows = rows.filter(function (r) { return ids.indexOf(r.id) < 0; });
       var users = rows_('USERS'); // เพิ่มรหัสเดิมกลับมาภายหลัง สิทธิ์เก่าต้องไม่ตามมา

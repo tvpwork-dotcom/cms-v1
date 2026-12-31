@@ -87,7 +87,7 @@ function webReply_(me, extra) {
   Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
   return ok_(o);
 }
-/** เพิ่มเว็บหนึ่งหรือหลายเว็บ ผิดเว็บเดียวก็ไม่เพิ่มเลย; grant = all ให้บัญชีที่ใช้งานได้ทุกคนเข้าได้; start = open ไม่บังคับล็อกอิน (เว็บเดิมที่เปิดสาธารณะอยู่) */
+/** เพิ่มเว็บหนึ่งหรือหลายเว็บ ผิดเว็บเดียวก็ไม่เพิ่มเลย; grant = all ให้บัญชีที่ใช้งานได้ทุกคนเข้าได้; start = open ไม่บังคับล็อกอิน (เว็บเดิมที่เปิดสาธารณะอยู่), link เก็บเป็นลิงก์อย่างเดียว ไม่สร้างไฟล์สถานะ */
 function addWebs_(q, me) {
   var list = Array.isArray(q.webs) ? q.webs : [];
   if (!list.length || list.length > 100) throw new UserError_('เพิ่มได้ครั้งละ 1 ถึง 100 เว็บ');
@@ -116,7 +116,7 @@ function addWebs_(q, me) {
       write_('USERS', users);
     }
     audit_(me.email, 'web_add', '', ids.length === 1 ? ids[0] : '', fresh.map(function (r) { return r.name; }).join(', ') + (q.grant === 'all' ? ' (ให้ทุกบัญชีเข้าได้)' : ''));
-    return webReply_(me, statusAfter_(ids, q.start === 'open'));
+    return webReply_(me, q.start === 'link' ? {} : statusAfter_(ids, q.start === 'open'));
   });
 }
 /** เว็บถูกเพิ่มแล้วแม้ GitHub ล่ม สร้างไฟล์สถานะทีหลังได้จากหน้าเว็บ */
@@ -155,16 +155,18 @@ function orderWebs_(q, me) {
     return ok_({ sites: siteList_(), audit: auditFor_(me) });
   });
 }
-/** archive: ซ่อนจากหน้าจัดการและล็อกอินไม่ได้ ค่าทั้งหมดยังอยู่; delete: ลบออกจากทะเบียนพร้อมสิทธิ์ ไฟล์สถานะใน GitHub ไม่ถูกลบ */
+/** archive: ซ่อนจากหน้าจัดการและล็อกอินไม่ได้ ค่าทั้งหมดยังอยู่; delete: ลบออกจากทะเบียนพร้อมสิทธิ์ ไฟล์สถานะใน GitHub ไม่ถูกลบ
+ * เว็บเดิม 4 เว็บผูกกับระบบสมาชิก: เจ้าของระบบเก็บเข้าคลังได้ แต่ลบถาวรไม่ได้ */
 function webState_(q, me) {
   var what = String(q.do), ids = [].concat(q.ids || []).map(String);
   if (['archive', 'restore', 'delete'].indexOf(what) < 0 || !ids.length) throw new UserError_('คำสั่งไม่ถูกต้อง');
   return locked_(function () {
     loadSites_(true);
     if (ids.some(function (k) { return !has_(SITES, k); })) throw new UserError_('ไม่พบเว็บนี้');
-    if (ids.some(function (k) { return SITES[k].locked || (what !== 'restore' && SITES[k].base); })) throw new UserError_('เว็บเดิมของระบบเก็บเข้าคลังหรือลบไม่ได้');
-    if (what === 'delete' && ids.some(function (k) { return !SITES[k].archived; })) throw new UserError_('ต้องเก็บเข้าคลังก่อนจึงลบได้');
-    var names = ids.map(function (k) { return SITES[k].name; }).join(', '), rows = webRows_();
+    if (ids.some(function (k) { return SITES[k].locked; })) throw new UserError_('เว็บนี้ระงับการใช้งานชั่วคราว แก้จาก CMS ไม่ได้');
+    if (what === 'delete' && ids.some(function (k) { return SITES[k].base; })) throw new UserError_('เว็บเดิมของระบบลบถาวรไม่ได้ ให้เก็บเข้าคลังแทน');
+    if (me.role !== 'owner' && ids.some(function (k) { return SITES[k].base; })) throw new UserError_('เฉพาะเจ้าของระบบเก็บเว็บเดิมของระบบเข้าคลังหรือนำกลับได้');
+    var names = ids.map(function (k) { return SITES[k].name + (what === 'delete' ? ' (' + k + ' ' + SITES[k].url + ')' : ''); }).join(', '), rows = webRows_();
     if (what === 'delete') {
       rows = rows.filter(function (r) { return ids.indexOf(r.id) < 0; });
       var users = rows_('USERS'); // เพิ่มรหัสเดิมกลับมาภายหลัง สิทธิ์เก่าต้องไม่ตามมา

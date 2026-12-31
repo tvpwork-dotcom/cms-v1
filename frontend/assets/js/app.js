@@ -88,10 +88,10 @@ async function logout() {
   const t = token.get(); reset();
   try { await post({ action: 'logout', session: t }); } catch (e) { toast('ออกจากระบบในเครื่องนี้แล้ว แต่แจ้งเซิร์ฟเวอร์ไม่สำเร็จ', true); }
 }
-function reset(message) {
+function reset(message, link) {
   token.set(''); view = null; Object.assign(P.S, { data: null, draft: {}, menuDraft: null, report: null, siteQ: '', siteCat: '', siteFilter: 'all', q: '', site: '', filter: 'all', level: 'all', auditQ: '' }); P.S.sel.clear(); P.S.siteSel.clear();
   document.querySelectorAll('dialog').forEach((d) => d.remove());
-  document.body.classList.remove('side-open'); loginPage(root, start, message);
+  document.body.classList.remove('side-open'); loginPage(root, start, message, link);
 }
 async function start() {
   root.replaceChildren(h('p', { class: 'boot' }, 'กำลังโหลดข้อมูล…'));
@@ -100,9 +100,16 @@ async function start() {
     root.replaceChildren(h('div', { class: 'boot' }, h('p', {}, e.message), button('ลองใหม่', { kind: 'primary', ic: 'refresh', onclick: start }), button('ออกจากระบบ', { kind: 'soft', onclick: () => reset() })));
   }
 }
+/* ลิงก์ตั้งรหัสใหม่จากอีเมล (#reset=) อ่านแล้วลบออกจากแถบที่อยู่ทันที */
+function resetLink() {
+  const m = /^#reset=([A-Za-z0-9]+)$/.exec(location.hash);
+  if (m) history.replaceState(null, '', location.pathname + location.search);
+  return m ? m[1] : '';
+}
 setExpired(reset);
 P.setRedraw(draw);
-addEventListener('hashchange', () => { if (!view) return; P.S.sel.clear(); P.S.siteSel.clear(); view.open(false); draw(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { const link = resetLink(); if (link) return reset('', link); if (!view) return; P.S.sel.clear(); P.S.siteSel.clear(); view.open(false); draw(); scrollTo(0, 0); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && view) view.open(false); });
 addEventListener('beforeunload', (e) => { if (W.anyDirty()) e.preventDefault(); });
-if (config.apiUrl && token.get()) start(); else loginPage(root, start);
+const link = resetLink();
+if (link) reset('', link); else if (config.apiUrl && token.get()) start(); else loginPage(root, start);

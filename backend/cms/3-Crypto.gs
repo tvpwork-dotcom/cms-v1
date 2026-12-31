@@ -33,13 +33,17 @@ function tempPassword_() {
   for (var i = out.length - 1; i > 0; i--) { var j = r[n++] % (i + 1), t = out[i]; out[i] = out[j]; out[j] = t; }
   return out.join('');
 }
-/** เก็บเฉพาะ hash แล้วส่งรหัสทางอีเมล รหัสเดิมยังใช้ได้จนกว่าจะตั้งรหัสใหม่ */
-function sendTemp_(users, u, site) {
-  var password = tempPassword_();
-  u.temp_salt = random_(); u.temp_hash = hash_(password, u.temp_salt); u.temp_expires = String(now_() + RESET_MS);
+/** อีเมลฉบับเดียวมีทั้งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราว เลือกใช้อย่างใดอย่างหนึ่ง ใช้แล้วอีกอย่างหมดผล; ชีตเก็บเฉพาะ hash
+ *  note = เหตุผลที่ส่ง (ไม่ระบุ = เจ้าของบัญชีขอเอง รหัสเดิมยังใช้ได้จนกว่าจะตั้งรหัสใหม่) */
+function sendTemp_(users, u, site, note) {
+  var password = tempPassword_(), token = random_(), expires = String(now_() + RESET_MS), url = siteUrl_(site);
+  u.temp_salt = random_(); u.temp_hash = hash_(password, u.temp_salt); u.temp_expires = expires;
+  u.reset_hash = sha_(token); u.reset_expires = expires;
   write_('USERS', users);
-  return mail_(u.email, 'รหัสผ่านชั่วคราว', 'รหัสผ่านชั่วคราว: ' + password + '\n\nใช้ได้ภายใน 30 นาที เข้าสู่ระบบแล้วต้องตั้งรหัสผ่านใหม่ทันที\n' + siteUrl_(site) +
-    '\n\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้ ห้ามส่งรหัสนี้ให้ผู้อื่น');
+  return mail_(u.email, 'ตั้งรหัสผ่านใหม่', (note || 'มีการขอตั้งรหัสผ่านใหม่ของบัญชีนี้') + '\nเลือกทำวิธีใดวิธีหนึ่งภายใน 30 นาที\n\n' +
+    'วิธีที่ 1 เปิดลิงก์แล้วตั้งรหัสผ่านใหม่ (ใช้ได้ครั้งเดียว)\n' + url + '#reset=' + token + '\n\n' +
+    'วิธีที่ 2 เข้าสู่ระบบด้วยรหัสผ่านชั่วคราว แล้วตั้งรหัสผ่านใหม่ทันที\nรหัสผ่านชั่วคราว: ' + password + '\nเข้าสู่ระบบที่ ' + url + '\n\n' +
+    (note ? '' : 'ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้\n') + 'ห้ามส่งลิงก์หรือรหัสนี้ให้ผู้อื่น');
 }
 /* ---------- ยืนยันตัวตน 2 ชั้น (TOTP ตาม RFC 6238: SHA-1, 6 หลัก, 30 วินาที) ---------- */
 var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', TOTP_STEP = 30;

@@ -76,7 +76,7 @@ var MSAuth = (function () {
       fields: input('first', 'ชื่อ', 'maxlength="100" required autocomplete="given-name"') + input('last', 'สกุล', 'maxlength="100" required autocomplete="family-name"') +
         input('position', 'ตำแหน่ง', 'maxlength="100" required') + input('org', 'หน่วยงาน', 'maxlength="100" required') + email + newPass('รหัสผ่าน') +
         '<div class="au-hint">ผู้ดูแลต้องอนุมัติก่อนจึงเข้าใช้ได้ ข้อมูลนี้ใช้เพื่อยืนยันสิทธิ์การเข้าใช้เท่านั้น</div>' },
-    forgot: { title: 'ลืมรหัสผ่าน', go: 'ส่งรหัสชั่วคราวทางอีเมล', fields: email, links: [['login', 'กลับไปเข้าสู่ระบบ']] },
+    forgot: { title: 'ลืมรหัสผ่าน', go: 'ส่งลิงก์ตั้งรหัสใหม่ทางอีเมล', fields: email, links: [['login', 'กลับไปเข้าสู่ระบบ']] },
     newpass: { title: 'ตั้งรหัสผ่านใหม่', go: 'บันทึกและเข้าใช้', fields: newPass('รหัสผ่านใหม่'), links: [['login', 'กลับไปเข้าสู่ระบบ']] },
     reset: { title: 'ตั้งรหัสผ่านใหม่', go: 'บันทึกรหัสผ่านใหม่', fields: newPass('รหัสผ่านใหม่'), links: [['login', 'กลับไปเข้าสู่ระบบ']] },
     change: { title: 'เปลี่ยนรหัสผ่าน', go: 'เปลี่ยนรหัสผ่าน', links: [['close', 'ปิดหน้าต่าง']],
@@ -170,7 +170,7 @@ var MSAuth = (function () {
     }
     if (!r.ok) return say(r.message);
     if (name === 'register' || name === 'reset') { if (name === 'reset') { token(''); resetToken = ''; } return show('login', r.message, true); }
-    if (r.temp) return show('login', r.message, true);
+    if (r.temp) return show('login', 'ถ้าอีเมลนี้มีบัญชีที่ใช้งานได้ ระบบส่งลิงก์ตั้งรหัสใหม่และรหัสชั่วคราวให้แล้ว ใช้ได้ 30 นาที', true);
     form.reset(); say(r.message, true);
   }
 
