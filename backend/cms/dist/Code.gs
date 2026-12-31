@@ -1364,9 +1364,24 @@ function writeLink_(book, o) {
 function fingerprint_() { return hash_('cms-link', 'fingerprint').slice(0, 16); }
 
 /* ---------- รันจากตัวแก้ไขเท่านั้น ---------- */
+/** ใส่ไอดีชีตเดิมผิดช่อง (SPREADSHEET_ID): ย้ายไป LEGACY_SHEET_ID แล้วให้ setup() สร้างชีตใหม่ ไม่แก้ชีตเดิม */
+function untangleSheets_() {
+  var id = setting_('SPREADSHEET_ID'), old = setting_('LEGACY_SHEET_ID');
+  if (!id) return;
+  var sh = SpreadsheetApp.openById(id).getSheetByName('USERS');
+  if (!sh) return;
+  var head = sh.getDataRange().getValues()[0].map(String);
+  if (head.indexOf('role') >= 0 || LEGACY_USER_COLS.some(function (k, i) { return head[i] !== k; })) return; // ชีตของ CMS มีคอลัมน์ role เสมอ
+  if (old && old !== id) throw new Error('SPREADSHEET_ID เป็นชีตของระบบเดิม แต่ LEGACY_SHEET_ID เป็นอีกชีต กรุณาตรวจค่าใน Script Properties');
+  props_().setProperty('LEGACY_SHEET_ID', id);
+  props_().deleteProperty('SPREADSHEET_ID');
+  book_ = null; memo_ = {};
+  Logger.log('SPREADSHEET_ID เป็นชีตของระบบเดิม ย้ายไปเป็น LEGACY_SHEET_ID แล้ว');
+}
 /** ครั้งแรก: สร้างชีตส่วนตัว (รันซ้ำได้ ไม่ลบข้อมูล) */
 function setup() {
   requireOwnerRun_();
+  untangleSheets_();
   if (!setting_('SPREADSHEET_ID')) props_().setProperty('SPREADSHEET_ID', SpreadsheetApp.create('CMS-v1 ฐานข้อมูลสมาชิก (ห้ามแชร์)').getId());
   Object.keys(COLS).forEach(sheet_);
   if (!props_().getProperty('MODE')) props_().setProperty('MODE', 'parallel');

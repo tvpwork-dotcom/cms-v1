@@ -13,7 +13,7 @@ module.exports = function serve(port = 0) {
     const p = req.url.split('?')[0], file = path.join(ROOT, p === '/' ? 'index.html' : path.normalize(p));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.statusCode = 404; return res.end(); }
     res.setHeader('Content-Type', TYPES[path.extname(file)] || 'text/plain');
-    if (p === '/config.js') return res.end(fs.readFileSync(file, 'utf8').replace("apiUrl: ''", "apiUrl: '/exec'"));
+    if (p === '/config.js') return res.end(fs.readFileSync(file, 'utf8').replace(/apiUrl: '[^']*'/, "apiUrl: '/exec'"));
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((ok) => server.listen(port, '127.0.0.1', () => ok({ s, server, url: `http://127.0.0.1:${server.address().port}/`, code: (email) => { s.step(); return totp(s.secrets[email], s.w.clock); } })));

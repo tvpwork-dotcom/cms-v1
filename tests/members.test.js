@@ -72,3 +72,18 @@ test('ค่าลับไม่อยู่ในชีตประวัต�
   [s.PW, s.cms.props.PEPPER, 'test-token', t, u.hash, u.salt, u.totp].forEach((x) => assert.ok(!text.includes(x)));
   assert.ok(!JSON.stringify(s.usersOf(s.cms)).includes(s.PW));
 });
+test('ใส่ไอดีชีตเดิมผิดช่อง: setup() ย้ายไป LEGACY_SHEET_ID สร้างชีตใหม่ และไม่แก้ชีตเดิม', () => {
+  const s = scenario(), p = s.cms.props, old = s.legacy.props.SPREADSHEET_ID, good = p.SPREADSHEET_ID;
+  const before = JSON.stringify(s.w.books[old].getSheetByName('USERS').raw.data);
+  p.SPREADSHEET_ID = old; delete p.LEGACY_SHEET_ID;
+  s.cms.ctx.setup();
+  assert.equal(p.LEGACY_SHEET_ID, old);
+  assert.notEqual(p.SPREADSHEET_ID, old);
+  assert.equal(s.w.books[old].getSheetByName('WEBS'), null);
+  assert.equal(JSON.stringify(s.w.books[old].getSheetByName('USERS').raw.data), before);
+  const fresh = p.SPREADSHEET_ID;
+  s.cms.ctx.setup();
+  assert.equal(p.SPREADSHEET_ID, fresh, 'รันซ้ำไม่สร้างชีตเพิ่ม');
+  p.SPREADSHEET_ID = old; p.LEGACY_SHEET_ID = good;
+  assert.throws(() => s.cms.ctx.setup(), /ตรวจค่า/);
+});

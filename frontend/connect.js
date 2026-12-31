@@ -4,7 +4,7 @@
 (function () {
 'use strict';
 var real = document.currentScript, base = real.src.replace(/connect\.js.*$/, ''), id = real.getAttribute('data-site') || '';
-var API = '';
+var API = 'https://script.google.com/macros/s/AKfycbyP-rOvNGORNplWKsaZxvxJO315iZZmKGcVoM4Yp-CLninEzX86a5AGq6FEBW-6L2BN/exec';
 if (!API) { console.error('CMS connect: หลังบ้านยังไม่ได้ตั้งค่า'); return; }
 if (!/^[a-z][a-z0-9-]{1,30}$/.test(id)) { console.error('CMS connect: ต้องใส่ data-site'); return; }
 var FILES = { v2: 'maesariang-v2', v1: 'maesariang' }, file = 'site-status-' + (FILES[id] || id) + '.json';
