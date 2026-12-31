@@ -1,0 +1,27 @@
+สร้างเว็บ [ชื่อเว็บ] เป็น HTML/CSS/JS แบบ static สำหรับ GitHub Pages ภาษาไทย
+เนื้อหาและแท็บ: [ระบุแท็บ พร้อมรหัสอังกฤษ เช่น overview, report]
+
+เว็บนี้ใช้หลังบ้าน CMS กลางที่มีอยู่แล้ว ห้ามสร้างระบบล็อกอิน ฐานข้อมูลผู้ใช้ หรือหน้าแอดมินใหม่
+ผมแนบ site-gate.js, auth.js, qrcode.js ให้วางใน assets/js/ อ่านให้เข้าใจก่อน และห้ามแก้ไข 3 ไฟล์นี้
+
+1. ใส่ใน <head> ตามลำดับนี้ ห้ามใช้ defer หรือ async
+
+<script src="assets/js/site-gate.js"
+  data-status="[URL ไฟล์สถานะ]"
+  data-auth="[URL ระบบสมาชิก]"
+  data-members="[URL หน้าผู้ดูแล]"
+  data-title="[ชื่อเว็บ]"></script>
+<script src="assets/js/auth.js" data-auto
+  data-site="[รหัสเว็บ]"
+  data-auth="[URL ระบบสมาชิก]"
+  data-members="[URL หน้าผู้ดูแล]"
+  data-title="[ชื่อเว็บ]"
+  data-toolbar=".toolbar"></script>
+
+2. มี element class="toolbar" ที่หัวเว็บ ไว้แสดงชื่อผู้ใช้และปุ่มออกจากระบบ
+3. โหลด Font Awesome 6 และฟอนต์ Noto Sans Thai
+4. ก่อนวาดเมนู ให้รอ const tabs = await window.MSTabs
+   - tabs.has(รหัสแท็บ) เป็น true: ซ่อนแท็บนั้น
+   - tabs.needsLogin(รหัสแท็บ) เป็น true: แสดงปุ่มเข้าสู่ระบบที่เรียก MSAuth.open() แทนเนื้อหา
+5. ห้ามใส่รหัสผ่าน API key หรือข้อมูลส่วนบุคคลในโค้ด
+6. ส่งไฟล์ครบทุกไฟล์ พร้อมวิธีทดสอบ

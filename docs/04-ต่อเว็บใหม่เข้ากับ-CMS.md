@@ -24,26 +24,21 @@
 <head>
   <script src="assets/js/site-gate.js"
     data-status="https://health-checkup-mhs70.datamindsets.net/data/site-status-newsite.json|https://raw.githubusercontent.com/tvpwork-dotcom/health-checkup-2570/main/docs/data/site-status-newsite.json"
-    data-auth="URL /exec ของ CMS" data-title="ชื่อเว็บ" data-credit="ข้อความผู้พัฒนา"></script>
+    data-auth="URL /exec ของ CMS" data-members="https://cms-v1.datamindsets.net/" data-title="ชื่อเว็บ"></script>
+  <script src="assets/js/auth.js" data-auto data-site="newsite"
+    data-auth="URL /exec ของ CMS" data-members="https://cms-v1.datamindsets.net/" data-title="ชื่อเว็บ" data-toolbar=".toolbar"></script>
 </head>
-<body>
-  <!-- ท้าย body -->
-  <script src="assets/js/qrcode.js"></script>
-  <script src="assets/js/auth.js" data-auto data-site="newsite" data-auth="URL /exec ของ CMS" data-title="ชื่อเว็บ" data-toolbar=".toolbar"></script>
-</body>
 ```
+`qrcode.js` วางไว้โฟลเดอร์เดียวกัน `auth.js` จะโหลดเองเมื่อผู้ใช้ตั้ง 2 ชั้น
 
 ## ข้อความสำหรับวางใน ChatGPT
-แนบไฟล์ `site-gate.js`, `auth.js`, `qrcode.js` ไปด้วย
-```
-ปรับเว็บนี้ให้ใช้ระบบสมาชิกและเปิด-ปิดเว็บกลางของฉัน ตามกติกานี้
-1. ใช้ไฟล์ที่แนบ site-gate.js, auth.js, qrcode.js วางใน assets/js/ ห้ามแก้เนื้อหาไฟล์
-2. โหลด site-gate.js ใน <head> โดยไม่ใช้ defer หรือ async และโหลด qrcode.js กับ auth.js ท้าย <body> ตามตัวอย่างที่ให้
-3. ห้ามสร้างระบบล็อกอิน ฐานข้อมูลผู้ใช้ หรือหน้าผู้ดูแลใหม่
-4. ให้ทุกแท็บมีรหัสคงที่ตามรายการนี้: [ใส่รหัสและชื่อแท็บ]
-5. ก่อนวาดเมนูให้ทำ const t = await window.MSTabs แล้วซ่อนแท็บที่ t.has(รหัส) เป็นจริง และให้แท็บที่ t.needsLogin(รหัส) เป็นจริงแสดงปุ่มเข้าสู่ระบบที่เรียก MSAuth.open("login") แทนเนื้อหา รหัสลูกเขียนแบบ แม่/ลูก
-6. ห้ามใส่รหัสผ่าน token หรือข้อมูลรายบุคคลในไฟล์เว็บ
-7. ทดสอบสี่กรณี: เปิดปกติ, ปิดเว็บ, บังคับล็อกอิน และปิดบางแท็บ
-```
+ใช้ `docs/prompt-chatgpt-connect-cms.txt` และแนบ `site-gate.js`, `auth.js`, `qrcode.js` ไปด้วย
+
+| ช่องที่ต้องกรอก | ค่า |
+| --- | --- |
+| URL ไฟล์สถานะ | สอง URL ใน `data-status` ด้านบน คั่นด้วยเครื่องหมาย \| |
+| URL ระบบสมาชิก | URL `/exec` ของ CMS |
+| URL หน้าผู้ดูแล | https://cms-v1.datamindsets.net/ |
+| รหัสเว็บ | รหัสที่ลงทะเบียนใน `SITES` เช่น `newsite` |
 
 ข้อมูลที่ห้ามคนนอกเห็นต้องไม่อยู่ในไฟล์เว็บ เพราะการล็อกอินแบบนี้กั้นเฉพาะหน้าจอ
