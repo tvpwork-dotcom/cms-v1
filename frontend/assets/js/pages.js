@@ -17,7 +17,7 @@ const full = (u) => (u.first + ' ' + u.last).trim();
 export const siteOf = (id) => S.data.sites.find((s) => s.id === id);
 export const siteLook = (s) => (s ? [s.locked ? 'pause' : s.icon, s.locked || s.archived ? 'gray' : s.color] : ['globe', 'gray']);
 export const liveSites = () => S.data.sites.filter((s) => !s.archived);
-export const siteName = (id) => (S.data.sites.find((s) => s.id === id) || {}).name || (id === 'cms' ? 'หลังบ้าน CMS' : id);
+export const siteName = (id) => (S.data.sites.find((s) => s.id === id) || {}).name || (id === 'cms' ? config.name : id);
 export let redraw = () => {};
 export const setRedraw = (fn) => { redraw = fn; };
 export const card = (ic, color, title, ...body) => h('section', { class: 'card b-' + color }, h('h2', {}, tile(ic, color), title), ...body);

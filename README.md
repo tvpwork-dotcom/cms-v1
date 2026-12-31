@@ -1,4 +1,4 @@
-# CMS-v1 หลังบ้านกลาง
+# DataMindsets Control Center (CMS-v1)
 
 ดูแลผู้ใช้ ระดับสิทธิ์ และการเปิด-ปิดเว็บ Dashboard สุขภาพจากที่เดียว: https://cms-v1.datamindsets.net
 

@@ -54,7 +54,7 @@ function append_(name, o) { delete memo_[name]; sheet_(name).appendRow(line_(o, 
 function locked_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('busy');
-  memo_ = {}; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
+  memo_ = {}; conf_ = null; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
   try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 /** ประวัติ: เพิ่มอย่างเดียว ห้ามใส่รหัสผ่าน โทเคน หรือค่าลับ */

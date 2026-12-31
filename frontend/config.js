@@ -1,5 +1,8 @@
 /* ค่าตั้งของหน้าเว็บ (ห้ามใส่ค่าลับ เพราะทุกคนอ่านได้) */
 window.CMS_CONFIG = {
+  // ชื่อระบบที่แสดงทุกหน้า แก้ที่นี่จุดเดียว
+  name: 'DataMindsets Control Center',
+  tagline: 'ศูนย์บริหารจัดการระบบกลาง',
   // URL /exec ของ Apps Script โปรเจกต์ CMS-v1 ว่าง = ยังไม่ได้ติดตั้ง
   apiUrl: 'https://script.google.com/macros/s/AKfycbyP-rOvNGORNplWKsaZxvxJO315iZZmKGcVoM4Yp-CLninEzX86a5AGq6FEBW-6L2BN/exec',
   // หลังบ้านนำเข้าข้อมูลเดิม (รอบแรกยังไม่ย้าย)

@@ -3,7 +3,7 @@
 var FROZEN_OK = ['ping', 'whoami', 'logout', 'admin.boot'];
 
 function doGet() {
-  return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">หลังบ้านกลาง CMS-v1 เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
+  return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">ระบบบริหารจัดการกลาง เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
 }
 function handle_(q, size) {
   var name = String(q.action), admin = has_(ADMIN_ACTIONS, name) ? ADMIN_ACTIONS[name] : null;
@@ -19,7 +19,7 @@ function handle_(q, size) {
 }
 function doPost(e) {
   var out;
-  memo_ = {};
+  memo_ = {}; conf_ = null;
   try {
     var body = e && e.postData && e.postData.contents;
     if (!body || body.length > 60000) throw new Error('bad request');

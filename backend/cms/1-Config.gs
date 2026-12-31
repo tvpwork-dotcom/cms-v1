@@ -76,7 +76,19 @@ var MSG = {
   frozen: 'ระบบสมาชิกกำลังปรับปรุงชั่วคราว กรุณาลองใหม่ในอีกสักครู่'
 };
 
-function props_() { return PropertiesService.getScriptProperties(); }
+/* อ่านค่าตั้งทั้งหมดครั้งเดียวต่อคำขอ แทนการเรียกบริการทีละค่า เขียนหรือได้ล็อกใหม่แล้วอ่านใหม่ */
+var conf_ = null;
+function props_() {
+  var p = PropertiesService.getScriptProperties();
+  function all() { return conf_ || (conf_ = p.getProperties()); }
+  return {
+    getProperty: function (k) { return has_(all(), k) ? all()[k] : null; },
+    getProperties: function () { return p.getProperties(); },
+    setProperty: function (k, v) { conf_ = null; p.setProperty(k, v); },
+    setProperties: function (o) { conf_ = null; p.setProperties(o); },
+    deleteProperty: function (k) { conf_ = null; p.deleteProperty(k); }
+  };
+}
 function setting_(k) { return props_().getProperty(k) || DEFAULTS[k] || ''; }
 function mode_() { var m = props_().getProperty('MODE'); return m === 'live' || m === 'frozen' ? m : 'parallel'; }
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -87,6 +99,7 @@ function siteUrl_(site) { return site === CMS ? setting_('CMS_WEB_URL') : has_(S
 
 /** ฟังก์ชันที่รันได้เฉพาะเจ้าของสคริปต์จากตัวแก้ไข */
 function requireOwnerRun_() {
+  conf_ = null;
   var me = '', owner = '';
   try {
     me = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();

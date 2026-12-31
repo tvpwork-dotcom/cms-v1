@@ -77,7 +77,19 @@ var MSG = {
   frozen: 'ระบบสมาชิกกำลังปรับปรุงชั่วคราว กรุณาลองใหม่ในอีกสักครู่'
 };
 
-function props_() { return PropertiesService.getScriptProperties(); }
+/* อ่านค่าตั้งทั้งหมดครั้งเดียวต่อคำขอ แทนการเรียกบริการทีละค่า เขียนหรือได้ล็อกใหม่แล้วอ่านใหม่ */
+var conf_ = null;
+function props_() {
+  var p = PropertiesService.getScriptProperties();
+  function all() { return conf_ || (conf_ = p.getProperties()); }
+  return {
+    getProperty: function (k) { return has_(all(), k) ? all()[k] : null; },
+    getProperties: function () { return p.getProperties(); },
+    setProperty: function (k, v) { conf_ = null; p.setProperty(k, v); },
+    setProperties: function (o) { conf_ = null; p.setProperties(o); },
+    deleteProperty: function (k) { conf_ = null; p.deleteProperty(k); }
+  };
+}
 function setting_(k) { return props_().getProperty(k) || DEFAULTS[k] || ''; }
 function mode_() { var m = props_().getProperty('MODE'); return m === 'live' || m === 'frozen' ? m : 'parallel'; }
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -88,6 +100,7 @@ function siteUrl_(site) { return site === CMS ? setting_('CMS_WEB_URL') : has_(S
 
 /** ฟังก์ชันที่รันได้เฉพาะเจ้าของสคริปต์จากตัวแก้ไข */
 function requireOwnerRun_() {
+  conf_ = null;
   var me = '', owner = '';
   try {
     me = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
@@ -154,7 +167,7 @@ function append_(name, o) { delete memo_[name]; sheet_(name).appendRow(line_(o, 
 function locked_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('busy');
-  memo_ = {}; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
+  memo_ = {}; conf_ = null; // คำขออื่นอาจเขียนไปแล้วระหว่างรอล็อก
   try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 /** ประวัติ: เพิ่มอย่างเดียว ห้ามใส่รหัสผ่าน โทเคน หรือค่าลับ */
@@ -1479,7 +1492,7 @@ function backToParallel() {
 var FROZEN_OK = ['ping', 'whoami', 'logout', 'admin.boot'];
 
 function doGet() {
-  return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">หลังบ้านกลาง CMS-v1 เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
+  return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">ระบบบริหารจัดการกลาง เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
 }
 function handle_(q, size) {
   var name = String(q.action), admin = has_(ADMIN_ACTIONS, name) ? ADMIN_ACTIONS[name] : null;
@@ -1495,7 +1508,7 @@ function handle_(q, size) {
 }
 function doPost(e) {
   var out;
-  memo_ = {};
+  memo_ = {}; conf_ = null;
   try {
     var body = e && e.postData && e.postData.contents;
     if (!body || body.length > 60000) throw new Error('bad request');

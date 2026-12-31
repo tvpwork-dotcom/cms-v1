@@ -29,13 +29,13 @@ const route = () => { const r = location.hash.replace(/^#\//, ''); return PAGES[
 const allowed = (perm) => !perm || P.can(perm);
 function shell() {
   const nav = h('nav', { 'aria-label': 'เมนูหลัก' }), content = h('main', { id: 'main', tabindex: '-1' }), head = h('div', { class: 'top-title' }), who = h('div', { class: 'top-side' });
-  const side = h('aside', { class: 'side', id: 'side' }, h('a', { class: 'brand', href: '#/overview' }, h('img', { src: 'assets/icon.svg', alt: '' }), h('span', {}, h('b', {}, 'CMS หลังบ้านกลาง'), h('small', {}, 'Dashboard สุขภาพ'))), nav,
+  const side = h('aside', { class: 'side', id: 'side' }, h('a', { class: 'brand', href: '#/overview' }, h('img', { src: 'assets/icon.svg', alt: '' }), h('span', {}, h('b', {}, config.name), h('small', {}, config.tagline))), nav,
     h('button', { type: 'button', class: 'fold', onclick: () => { const on = document.body.classList.toggle('mini-side'); localStorage.setItem('cms-mini', on ? '1' : ''); fold.setAttribute('aria-label', on ? 'ขยายเมนู' : 'ย่อเมนู'); } }, icon('collapse'), h('span', {}, 'ย่อเมนู')));
   const fold = side.querySelector('.fold');
   const menuBtn = h('button', { type: 'button', class: 'iconbtn menu', 'aria-label': 'เปิดเมนู', 'aria-expanded': 'false', 'aria-controls': 'side', onclick: () => open(!document.body.classList.contains('side-open')) }, icon('menu'));
   const open = (on) => { document.body.classList.toggle('side-open', on); menuBtn.setAttribute('aria-expanded', String(on)); if (on) nav.querySelector('a').focus(); };
   root.replaceChildren(h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); content.focus(); } }, 'ข้ามไปเนื้อหา'), side, h('div', { class: 'veil', onclick: () => open(false) }),
-    h('div', { class: 'page' }, h('header', { class: 'top' }, menuBtn, head, who), content, h('footer', {}, `พัฒนาโดย กลุ่มงานประกันสุขภาพยุทธศาสตร์ โรงพยาบาลแม่สะเรียง · CMS ${P.S.data.version}`)));
+    h('div', { class: 'page' }, h('header', { class: 'top' }, menuBtn, head, who), content, h('footer', {}, `พัฒนาโดย กลุ่มงานประกันสุขภาพยุทธศาสตร์ โรงพยาบาลแม่สะเรียง · รุ่น ${P.S.data.version}`)));
   document.body.classList.toggle('mini-side', localStorage.getItem('cms-mini') === '1');
   view = { nav, content, head, who, open };
 }
@@ -47,7 +47,7 @@ function draw() {
   view.head.replaceChildren(h('small', {}, here.group || page.group), h('strong', {}, here.name || page.name));
   view.who.replaceChildren(h('span', { class: 'chip c-' + color + ' mode', title: about || mode }, icon(mic), mode), h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'โหลดใหม่', title: 'โหลดใหม่', onclick: refresh }, icon('refresh')),
     h('a', { class: 'me', href: '#/account' }, h('span', { class: 'avatar' }, d.me.first.charAt(0)), h('span', {}, d.me.first)), h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'ออกจากระบบ', title: 'ออกจากระบบ', onclick: logout }, icon('out')));
-  document.title = (here.name || page.name) + ' · CMS หลังบ้านกลาง';
+  document.title = (here.name || page.name) + ' · ' + config.name;
   view.content.replaceChildren(h('div', { class: 'head' }, tile(page.ic, page.color), h('div', {}, h('h1', {}, here.name || page.name), h('p', {}, page.about))), about ? h('p', { class: 'alert' }, icon(mic), h('span', {}, h('b', {}, mode + ' '), about)) : '', h('div', { class: 'content' }, page.draw()));
 }
 /** วาดเมนูซ้าย คืนชื่อหมวดและชื่อเมนูของหน้าปัจจุบัน */

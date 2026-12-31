@@ -33,7 +33,7 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   for (const r of ROUTES) { await go(p, r); assert.ok(await wide(p) <= 0, r + ' ล้นจอ'); await shot(p, 'desktop-' + r); }
   ok('ทุกหน้าเปิดได้และไม่ล้นจอ 1440');
   await go(p, 'overview'); await p.click('.fold'); await p.waitForTimeout(300); await shot(p, 'desktop-overview-compact'); await p.click('.fold');
-  assert.ok(await p.evaluate(() => { const n = document.querySelector('.side nav'); return n.scrollHeight <= n.clientHeight; })); ok('เมนูแสดงครบโดยไม่ต้องเลื่อนที่จอสูง 900');
+  assert.equal(await p.evaluate(() => { const n = document.querySelector('.side nav'); return n.scrollHeight - n.clientHeight; }), 0); ok('เมนูแสดงครบโดยไม่ต้องเลื่อนที่จอสูง 900');
   await p.click('.people .good'); await yes(p); await toast(p, /อนุมัติแล้ว/);
   assert.equal(s.user(s.cms, 'somchai@example.com').status, 'ACTIVE'); ok('อนุมัติจากหน้าภาพรวม');
   await go(p, 'users'); await p.fill('[type=search]', 'มาลี'); assert.equal(await p.$$eval('tbody tr', (x) => x.length), 1); await p.click('tbody .name');

@@ -55,9 +55,10 @@ export function loginPage(root, done, message) {
     msg.className = 'msg'; msg.textContent = r.message;
   }
   const point = (ic, color, t) => h('li', {}, tile(ic, color), h('span', {}, t));
+  document.title = config.name;
   root.replaceChildren(h('main', { class: 'login' },
-    h('section', { class: 'login-art' }, h('div', { class: 'logo big' }, h('img', { src: 'assets/icon.svg', alt: '' })), h('h2', {}, 'หลังบ้านกลาง CMS'),
-      h('p', {}, 'ดูแลเว็บ Dashboard สุขภาพทุกเว็บจากที่เดียว'),
+    h('section', { class: 'login-art' }, h('div', { class: 'logo big' }, h('img', { src: 'assets/icon.svg', alt: '' })), h('h2', {}, config.name),
+      h('p', {}, config.tagline),
       h('ul', {}, point('users', 'violet', 'ผู้ใช้และสิทธิ์เข้าเว็บ'), point('globe', 'green', 'เปิด-ปิดเว็บและแท็บ'), point('history', 'orange', 'ประวัติทุกการเปลี่ยนแปลง')),
       h('small', {}, 'พัฒนาโดย กลุ่มงานประกันสุขภาพยุทธศาสตร์ โรงพยาบาลแม่สะเรียง')),
     h('section', { class: 'login-side' }, card)));
