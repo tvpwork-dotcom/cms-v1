@@ -39,15 +39,14 @@ function siteCard(s, after = redraw) {
   const head = h('h2', {}, tile(ic, color), h('span', {}, s.name, h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.url.replace(/^https:\/\/|\/$/g, ''))), siteChips(s, real));
   if (s.locked) return h('section', { class: 'card b-gray locked' }, head, h('p', { class: 'note' }, 'เว็บนี้ระงับการใช้งานอยู่ แก้จากหลังบ้านนี้ไม่ได้'));
   if (!real) return h('section', { class: 'card b-gray' }, head, empty('warn', 'ยังไม่มีไฟล์สถานะของเว็บนี้'), can('webs.manage') && button('สร้างไฟล์สถานะ', { kind: 'primary', ic: 'plus', onclick: async () => { if (await act('admin.webs.init', { ids: [s.id] }, 'สร้างไฟล์สถานะแล้ว')) after(); } }));
-  const st = draftOf(s.id), edit = can('sites.manage'), bar = saveBar(s.id, after), n = { public: 0, login: 0, off: 0 };
-  s.tabs.forEach(([t]) => { n[level(st, t)]++; });
+  const st = draftOf(s.id), edit = can('sites.manage'), bar = saveBar(s.id, after);
   const change = (x) => { setDraft(s.id, x); msg.hidden = draftOf(s.id).open; bar.paint(); };
   const msg = h('label', { class: 'field', hidden: st.open }, h('span', {}, 'ข้อความแจ้งผู้ใช้ขณะปิด (ไม่บังคับ)'), h('textarea', { rows: '2', maxlength: '300', disabled: !edit, oninput: (e) => change({ message: e.target.value }) }, st.message));
   return h('section', { class: 'card b-' + color }, head, real.sandbox && chip('กำลังแสดงไฟล์ทดลอง', 'orange', 'flask'),
     h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'เปิดเว็บไซต์'), h('small', {}, 'ปิดแล้วผู้ใช้จะเห็นหน้าปิดปรับปรุง')), toggle('เปิดเว็บไซต์ ' + s.name, st.open, (v) => change({ open: v }), !edit)), msg,
     h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'บังคับล็อกอินทั้งเว็บ'), h('small', {}, 'มีผลเหนือค่ารายแท็บ')), toggle('บังคับล็อกอิน ' + s.name, st.login_required, (v) => change({ login_required: v }), !edit)),
-    h('div', { class: 'setting' }, h('div', {}, h('b', {}, 'สิทธิ์รายแท็บ'), h('span', { class: 'chips' }, chip('สาธารณะ ' + n.public, 'green'), chip('ต้อง log in ' + n.login, 'blue'), chip('ปิด ' + n.off, 'orange'))), h('a', { class: 'btn soft', href: '#/tabs', onclick: () => { S.tabSite = s.id; } }, h('span', {}, 'ตั้งค่า'))),
-    can('sites.enter') && h('div', { class: 'row' }, button('เข้าดูในฐานะผู้ดูแล', { kind: 'ghost', ic: 'eye', onclick: () => enter(s) })), edit && bar.node);
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'สิทธิ์รายแท็บ'), levelBar(s, st)), h('a', { class: 'btn soft', href: '#/tabs', onclick: () => { S.tabSite = s.id; } }, h('span', {}, 'ตั้งค่า'))),
+    h('div', { class: 'row wrap site-foot' }, h('small', {}, icon('history'), ' เปลี่ยนล่าสุด ' + thai(real.updated_at)), can('sites.enter') && button('เข้าดูในฐานะผู้ดูแล', { kind: 'ghost', ic: 'eye', onclick: () => enter(s) })), edit && bar.node);
 }
 function drawerOf(title, draw) {
   const d = h('dialog', { class: 'drawer', 'aria-label': title }), inner = h('div', { class: 'body' });
@@ -67,6 +66,36 @@ function siteFilters(draw, ...more) {
   return h('div', { class: 'filters' }, h('label', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'ค้นหาชื่อ รหัส หรือ URL', 'aria-label': 'ค้นหาเว็บ', value: S.siteQ, oninput: (e) => { S.siteQ = e.target.value; S.siteMax = 30; draw(); } })),
     h('select', { 'aria-label': 'กรองตามหมวด', onchange: (e) => { S.siteCat = e.target.value; S.siteMax = 30; draw(); } }, h('option', { value: '' }, 'ทุกหมวด'), byCategory(S.data.sites).map(([c, l]) => h('option', { value: c, selected: c === S.siteCat }, `${c} (${l.length})`))), more);
 }
+/* หมวด: ไอคอนและสีหัวหมวด ใช้ของเว็บแรกในหมวดเมื่อไม่รู้จัก */
+const CATS = { 'ตรวจสุขภาพ': ['heart', 'pink'], 'การเงินและชดเชย': ['money', 'orange'], 'บริการโรงพยาบาล': ['hospital', 'teal'], 'สุขภาพประชาชน': ['users', 'violet'] };
+const catHead = (name, list) => h('h2', { class: 'cat-head' }, tile(...(CATS[name] || siteLook(list[0]))), h('span', {}, name), h('b', {}, `${list.length} เว็บ`));
+/** แถบสัดส่วนแท็บ สาธารณะ ต้อง log in ปิด */
+const LEVEL_BAR = [['public', 'สาธารณะ', 'green'], ['login', 'ต้อง log in', 'blue'], ['off', 'ปิด', 'orange']];
+function levelBar(s, st, legend = true) {
+  if (!s.tabs.length) return h('p', { class: 'note level-none' }, 'ยังไม่มีรายการแท็บ');
+  const n = count(s, st), text = LEVEL_BAR.map(([k, t]) => `${t} ${n[k]}`).join(' · ');
+  return h('div', { class: 'levels-bar' }, h('span', { class: 'stack', role: 'img', 'aria-label': 'แท็บ: ' + text }, LEVEL_BAR.filter(([k]) => n[k]).map(([k, , c]) => h('i', { class: 't-' + c, style: { flex: String(n[k]) } }))),
+    legend && h('span', { class: 'legend' }, LEVEL_BAR.map(([k, t, c]) => h('small', { class: 'l-' + c }, `${t} ${n[k]}`))));
+}
+/* หลังบ้านนำเข้าข้อมูลของแต่ละเว็บ */
+const DATA_URL = { province: 'hc2570Url', v2: 'hc2570Url', statement: 'statementUrl', waittime: 'waittimeUrl', 'health-status': 'healthStatusUrl', 'person-hdc': 'popUrl', ipuc: 'ipucUrl' };
+const out = (href, text, ic, kind = 'soft') => h('a', { class: 'btn ' + kind, href, target: '_blank', rel: 'noopener' }, icon(ic), h('span', {}, text));
+/** ศูนย์รวมเว็บ: เปิดทุกเว็บที่ใช้หลังบ้านนี้ แยกตามหมวด */
+export function hub() {
+  const box = h('div'), stat = (s) => S.data.statuses[s.id];
+  const tileCard = (s) => {
+    const st = stat(s), data = config[DATA_URL[s.id]], [ic, color] = siteLook(s);
+    return h('article', { class: 'app' }, h('a', { class: 'app-cover t-' + color, href: s.url, target: '_blank', rel: 'noopener', 'aria-label': `เปิดเว็บ ${s.name}` }, icon(ic), h('span', { class: 'app-go' }, 'เปิดเว็บ ', icon('link'))),
+      h('div', { class: 'app-body' }, h('h3', {}, s.name), h('small', {}, s.url.replace(/^https:\/\/|\/$/g, '')), siteChips(s, st), st && !s.locked && levelBar(s, pickState(st)),
+        !s.locked && h('div', { class: 'row wrap app-tools' }, st && button('เปิด-ปิด', { kind: 'soft', ic: 'gear', onclick: () => siteDrawer(s.id) }), s.tabs.length > 0 && st && h('a', { class: 'btn soft', href: '#/tabs', onclick: () => { S.tabSite = s.id; } }, icon('tabs'), h('span', {}, 'แท็บ')),
+          can('sites.enter') && st && button('ดูแบบผู้ดูแล', { kind: 'soft', ic: 'eye', onclick: () => enter(s) }), /^https:/.test(data || '') && out(data, 'หลังบ้านข้อมูล', 'db'))));
+  };
+  const draw = () => { const list = liveSites().filter(match); box.replaceChildren(...(list.length ? byCategory(list).map(([c, l]) => h('section', { class: 'cat' }, catHead(c, l), h('div', { class: 'apps' }, l.map(tileCard)))) : [empty('search', 'ไม่พบเว็บตามเงื่อนไขนี้')])); };
+  draw();
+  return [h('section', { class: 'card flat slim' }, siteFilters(draw, can('webs.manage') && h('a', { class: 'btn primary', href: '#/webs' }, icon('plus'), h('span', {}, 'เพิ่มเว็บ')))), S.data.status_error ? h('p', { class: 'alert' }, icon('warn'), h('span', {}, S.data.status_error)) : '', box];
+}
+/** แถวปุ่มเปิดเว็บด่วนบนแดชบอร์ด */
+export const launcher = () => h('nav', { class: 'launch', 'aria-label': 'เปิดเว็บไซต์' }, liveSites().slice(0, 12).map((s) => h('a', { href: s.url, target: '_blank', rel: 'noopener', title: s.name }, tile(...siteLook(s)), h('span', {}, s.name))), h('a', { href: '#/hub' }, tile('grid', 'indigo'), h('span', {}, 'ดูทั้งหมด')));
 const viewMode = () => localStorage.getItem('cms-view') || (liveSites().length > 12 ? 'table' : 'card');
 export function sites() {
   const bad = statusProblem(); if (bad) return bad;
@@ -83,7 +112,7 @@ export function sites() {
         h('td', { class: 'who' }, tile(...siteLook(s)), h('div', {}, h('button', { type: 'button', class: 'name', onclick: () => siteDrawer(s.id) }, s.name), h('small', {}, s.url.replace(/^https:\/\/|\/$/g, '')))),
         h('td', { 'data-l': 'หมวด' }, s.category), h('td', { 'data-l': 'สถานะ' }, siteChips(s, st), isDirty(s.id) && chip('แก้ค้างอยู่', 'orange')),
         h('td', { 'data-l': 'แท็บ' }, n ? h('span', { class: 'chips' }, chip(n.public, 'green'), chip(n.login, 'blue'), chip(n.off, 'orange')) : 'N/A'), h('td', { 'data-l': 'เปลี่ยนล่าสุด' }, thai(st && st.updated_at)), h('td', { class: 'end' }, button('จัดการ', { kind: 'soft', onclick: () => siteDrawer(s.id) }))); })))), h('p', { class: 'note' }, 'ตัวเลขแท็บ: เขียว สาธารณะ, น้ำเงิน ต้อง log in, ส้ม ปิด'));
-    out.replaceChildren(!list.length ? empty('search', 'ไม่พบเว็บตามเงื่อนไขนี้') : viewMode() === 'table' ? table() : h('div', { class: 'site-cards' }, page.map((s) => siteCard(s))),
+    out.replaceChildren(!list.length ? empty('search', 'ไม่พบเว็บตามเงื่อนไขนี้') : viewMode() === 'table' ? table() : h('div', {}, byCategory(page).map(([c, l]) => h('section', { class: 'cat' }, catHead(c, l), h('div', { class: 'site-cards' }, l.map((s) => siteCard(s)))))),
       list.length > page.length ? h('div', { class: 'row more-row' }, button(`แสดงเพิ่ม (เหลือ ${list.length - page.length})`, { kind: 'soft', ic: 'chevron', onclick: () => { S.siteMax += 30; draw(); } })) : '');
     bulk.hidden = !S.siteSel.size;
     bulk.replaceChildren(h('b', {}, `เลือก ${S.siteSel.size} เว็บ`), button('เปิดเว็บ', { kind: 'good', ic: 'play', onclick: () => bulkDo('open') }), button('ปิดปรับปรุง', { kind: 'soft red', ic: 'pause', onclick: () => bulkDo('close') }),
@@ -151,7 +180,7 @@ export function tabs() {
     bar.paint();
   }
   const pick = (k) => { S.tabSite = k; redraw(); };
-  const node = h('div', {}, list.length > 6 ? h('section', { class: 'card flat slim' }, h('div', { class: 'filters' }, h('label', { class: 'pick-site' }, tile(...siteLook(s)), h('select', { 'aria-label': 'เลือกเว็บ', onchange: (e) => pick(e.target.value) }, siteOptions(list, s.id))), button('เว็บก่อนหน้า', { kind: 'soft', disabled: s === list[0], onclick: () => pick(list[list.indexOf(s) - 1].id) }), button('เว็บถัดไป', { kind: 'soft', disabled: s === list[list.length - 1], onclick: () => pick(list[list.indexOf(s) + 1].id) }))) : tabsBar('เลือกเว็บ', list.map((x) => [x.id, x.name, isDirty(x.id) ? 'แก้อยู่' : null, siteLook(x)[0]]), s.id, pick),
+  const node = h('div', {}, list.length > 12 ? h('section', { class: 'card flat slim' }, h('div', { class: 'filters' }, h('label', { class: 'pick-site' }, tile(...siteLook(s)), h('select', { 'aria-label': 'เลือกเว็บ', onchange: (e) => pick(e.target.value) }, siteOptions(list, s.id))), button('เว็บก่อนหน้า', { kind: 'soft', disabled: s === list[0], onclick: () => pick(list[list.indexOf(s) - 1].id) }), button('เว็บถัดไป', { kind: 'soft', disabled: s === list[list.length - 1], onclick: () => pick(list[list.indexOf(s) + 1].id) }))) : h('div', { class: 'site-tabs', role: 'tablist', 'aria-label': 'เลือกเว็บ' }, list.map((x) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(x === s), onclick: () => pick(x.id) }, tile(...siteLook(x)), h('span', {}, h('b', {}, x.name), h('small', {}, isDirty(x.id) ? 'แก้ค้างอยู่ ยังไม่บันทึก' : x.category)), levelBar(x, draftOf(x.id))))),
     !s.tabs.length && h('section', { class: 'card flat' }, empty('tabs', 'เว็บนี้ยังไม่มีรายการแท็บ เพิ่มได้ที่หน้า "ทะเบียนเว็บ"')),
     draftOf(s.id).login_required && h('p', { class: 'alert' }, icon('info'), h('span', {}, 'เว็บนี้บังคับล็อกอินทั้งเว็บอยู่ ทุกแท็บจึงต้อง log in ถ้าต้องการให้บางแท็บเป็นสาธารณะ ให้ปิดการบังคับที่หน้า "เปิด-ปิดเว็บ" ก่อน')),
     !draftOf(s.id).open && h('p', { class: 'alert' }, icon('info'), h('span', {}, 'เว็บนี้ปิดปรับปรุงอยู่ ค่าแท็บจะมีผลเมื่อเปิดเว็บ')),
@@ -198,7 +227,7 @@ const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {
 const catList = () => h('datalist', { id: 'cats' }, byCategory(S.data.sites).map(([c]) => h('option', { value: c })));
 const START = [['login', 'บังคับล็อกอิน', 'blue'], ['open', 'เปิดสาธารณะ', 'green']];
 /** เว็บเดิมที่มีหลังบ้านของตัวเอง ใส่ให้พร้อมเพิ่มในครั้งเดียว */
-const OLD_WEBS = [['waittime', 'ระยะเวลารอคอย OPD-ER แม่สะเรียง', 'https://mrh-svc1.datamindsets.net/', 'บริการโรงพยาบาล'], ['health-status', 'สถานะสุขภาพ อำเภอแม่สะเรียง', 'https://health-status.datamindsets.net/', 'สุขภาพประชาชน'], ['person-hdc', 'ประชากรกลุ่มเป้าหมาย ฐาน HDC', 'https://person-hdc-mhs1.datamindsets.net/', 'สุขภาพประชาชน'], ['ipuc', 'ผลงานผู้ป่วยใน สิทธิ UC', 'https://tvpwork-dotcom.github.io/ipuc-dashboard/', 'การเงินและชดเชย']];
+const OLD_WEBS = [['waittime', 'ระยะเวลารอคอย OPD-ER แม่สะเรียง', 'https://mrh-svc1.datamindsets.net/', 'บริการโรงพยาบาล', 'clock', 'teal'], ['health-status', 'สถานะสุขภาพ อำเภอแม่สะเรียง', 'https://health-status.datamindsets.net/', 'สุขภาพประชาชน', 'chart', 'violet'], ['person-hdc', 'ประชากรกลุ่มเป้าหมาย ฐาน HDC', 'https://person-hdc-mhs1.datamindsets.net/', 'สุขภาพประชาชน', 'users', 'indigo'], ['ipuc', 'ผลงานผู้ป่วยใน สิทธิ UC', 'https://tvpwork-dotcom.github.io/ipuc-dashboard/', 'การเงินและชดเชย', 'steth', 'pink']];
 const GRANT = [['none', 'ให้สิทธิ์เองทีหลัง', 'blue'], ['all', 'ทุกบัญชีที่ใช้งานได้', 'orange']];
 /** รายการแท็บ: ลากสลับ เพิ่ม ลบ หรือวางหลายบรรทัด */
 function tabsEditor(list) {
@@ -231,9 +260,9 @@ const me = () => S.data.me.role === 'owner';
 function manyWebs() {
   let grant = 'none', start = 'login'; const text = h('textarea', { rows: '9', class: 'mono', placeholder: 'bp | ติดตามความดันโลหิต | https://bp.datamindsets.net/ | โรคเรื้อรัง\nanc | ฝากครรภ์ | https://anc.datamindsets.net/ | แม่และเด็ก' });
   const missing = OLD_WEBS.filter(([id]) => !siteOf(id)), startBox = h('div'), drawStart = () => startBox.replaceChildren(segment('start', 'เริ่มต้นแบบ', START, start, (v) => { start = v; })); drawStart();
-  const old = missing.length && button(`ใส่เว็บเดิมที่เคยสร้างไว้ ${missing.length} เว็บ`, { kind: 'soft', ic: 'plus', onclick: () => { text.value = [text.value.trim(), ...missing.map((w) => w.join(' | '))].filter(Boolean).join('\n'); start = 'open'; drawStart(); old.disabled = true; } });
+  const old = missing.length && button(`ใส่เว็บเดิมที่เคยสร้างไว้ ${missing.length} เว็บ`, { kind: 'soft', ic: 'plus', onclick: () => { text.value = [text.value.trim(), ...missing.map((w) => w.slice(0, 4).join(' | '))].filter(Boolean).join('\n'); start = 'open'; drawStart(); old.disabled = true; } });
   form('เพิ่มหลายเว็บ', 'paste', 'green', h('div', {}, field('หนึ่งบรรทัดต่อหนึ่งเว็บ: รหัส | ชื่อ | URL | หมวด', text, 'คัดลอกจาก Excel มาวางได้ ครั้งละไม่เกิน 100 เว็บ ผิดบรรทัดใดระบบจะบอกและยังไม่เพิ่มเลย'), old, h('div', { class: 'field' }, h('span', {}, 'เริ่มต้นแบบ'), startBox), h('div', { class: 'field' }, h('span', {}, 'ใครเข้าเว็บเหล่านี้ได้'), segment('grant', 'ใครเข้าได้', GRANT, grant, (v) => { grant = v; }))), 'เพิ่มทั้งหมด', async () => {
-    const list = text.value.split('\n').filter((l) => l.trim()).map((l, i) => { const [id, name, url, category] = l.split(/\t|\|/).map((x) => x.trim()); return { id, name, url, category, icon: 'globe', color: ['blue', 'green', 'violet', 'orange', 'pink', 'teal', 'indigo', 'red'][i % 8], tabs: [] }; });
+    const list = text.value.split('\n').filter((l) => l.trim()).map((l, i) => { const [id, name, url, category] = l.split(/\t|\|/).map((x) => x.trim()); const known = OLD_WEBS.find((w) => w[0] === id) || []; return { id, name, url, category, icon: known[4] || 'globe', color: known[5] || ['blue', 'green', 'violet', 'orange', 'pink', 'teal', 'indigo', 'red'][i % 8], tabs: [] }; });
     if (!list.length) { toast('วางรายการเว็บก่อน', true); return false; }
     const r = await act('admin.webs.add', { webs: list, grant, start }); if (!r) return false;
     toast(r.warning || `เพิ่ม ${list.length} เว็บแล้ว`, !!r.warning); redraw(); return true;

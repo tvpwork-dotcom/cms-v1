@@ -1,7 +1,7 @@
 /* ---------- เมนูซ้ายของหลังบ้าน: หมวด > เมนู > เมนูย่อย ----------
  * เก็บเป็น JSON ในแท็บ CONFIG ใช้ร่วมกันทุกคน ว่าง = เมนูมาตรฐานของหน้าเว็บ
  * เมนูเป็นการจัดหน้าจอเท่านั้น สิทธิ์ยังตรวจตามระดับผู้ใช้ทุกคำสั่ง */
-var MENU_PAGES = ['overview', 'users', 'pending', 'staff', 'sites', 'tabs', 'webs', 'audit', 'security', 'migrate', 'menu', 'account'];
+var MENU_PAGES = ['overview', 'users', 'pending', 'staff', 'hub', 'sites', 'tabs', 'webs', 'audit', 'security', 'migrate', 'menu', 'account'];
 var MENU_MAX = { groups: 20, items: 200 };
 function readConfig_(key) { var r = rows_('CONFIG').filter(function (x) { return x.key === key; })[0]; return r ? r.value : ''; }
 function writeConfig_(key, value) {

@@ -1,7 +1,7 @@
 import { h, icon, tile, button, toast, confirmBox, thai, csv, segment, toggle } from './ui.js';
 import { call, config, token } from './api.js';
 import { newPassword } from './login.js';
-import { siteChips } from './sites.js';
+import { siteChips, launcher } from './sites.js';
 
 /* ---------- ค่ากลาง ---------- */
 export const S = { data: null, sel: new Set(), q: '', site: '', filter: 'all', level: 'all', auditTab: 'all', auditQ: '', tabSite: '', draft: {}, report: null, menuDraft: null, siteQ: '', siteCat: '', siteFilter: 'all', siteSel: new Set(), siteMax: 30, webTab: 'live' };
@@ -49,6 +49,7 @@ export function overview() {
       seeU && kpi('shield', 'green', 'ตั้ง 2 ชั้นแล้ว', active.length ? pct + '%' : 'N/A', `${with2} จาก ${active.length} บัญชีที่ใช้งานได้`, '#/users', pct),
       seeU && kpi('userLock', 'red', 'ถูกพักตอนนี้', String(u.filter((x) => x.blocked).length), 'ใส่รหัสผิดเกินกำหนด', '#/users'),
       seeS && kpi('globe', 'violet', 'เว็บที่เปิดอยู่', d.status_error ? 'N/A' : `${open}/${sites.length}`, d.status_error || 'ไม่นับเว็บที่ระงับ', '#/sites')),
+    seeS && launcher(),
     h('div', { class: 'grid' },
       seeU && h('div', { class: 'span7' }, card('clock', 'orange', 'คำขอรออนุมัติ', pend.length ? h('ul', { class: 'people' }, pend.slice(0, 6).map(personRow)) : empty('ok', 'ไม่มีคำขอค้าง'),
         pend.length > 6 && h('a', { class: 'more', href: '#/pending' }, `ดูทั้งหมด ${pend.length} คำขอ`))),

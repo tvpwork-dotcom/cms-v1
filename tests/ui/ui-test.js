@@ -29,9 +29,11 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   await signIn(p); ok('เข้าสู่ระบบด้วยบัญชีเดิมและรหัส 2 ชั้น');
   const groups = await p.$$eval('.nav-group h2 span', (x) => x.map((e) => e.textContent));
   assert.deepEqual(groups, ['ภาพรวม', 'ผู้ใช้และสิทธิ์', 'เว็บไซต์', 'นำเข้าข้อมูล', 'ประวัติ', 'ตั้งค่า']); ok('เมนูซ้ายแบ่งหมวดครบ');
-  const ROUTES = ['overview', 'users', 'pending', 'staff', 'sites', 'tabs', 'webs', 'audit', 'security', 'migrate', 'menu', 'account'];
+  const ROUTES = ['overview', 'users', 'pending', 'staff', 'hub', 'sites', 'tabs', 'webs', 'audit', 'security', 'migrate', 'menu', 'account'];
   for (const r of ROUTES) { await go(p, r); assert.ok(await wide(p) <= 0, r + ' ล้นจอ'); await shot(p, 'desktop-' + r); }
   ok('ทุกหน้าเปิดได้และไม่ล้นจอ 1440');
+  await go(p, 'hub'); assert.deepEqual(await p.$$eval('.app-cover', (x) => x.map((e) => [e.target, e.href.startsWith('https://')])), Array(4).fill(['_blank', true])); assert.ok(await p.$$eval('.cat', (x) => x.length) >= 2);
+  await p.click('.app-tools button'); await p.waitForSelector('.drawer .switch'); await p.click('.drawer .close'); ok('ศูนย์รวมเว็บมีลิงก์ครบทุกเว็บ แยกหมวด และตั้งค่าได้จากการ์ด');
   await go(p, 'overview'); await p.click('.fold'); await p.waitForTimeout(300); await shot(p, 'desktop-overview-compact'); await p.click('.fold');
   assert.equal(await p.evaluate(() => { const n = document.querySelector('.side nav'); return n.scrollHeight - n.clientHeight; }), 0); ok('เมนูแสดงครบโดยไม่ต้องเลื่อนที่จอสูง 900');
   await p.click('.people .good'); await yes(p); await toast(p, /อนุมัติแล้ว/);
@@ -47,7 +49,7 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   await p.check('[aria-label="เลือก มาลี ทดสอบ"]'); await p.check('[aria-label="เลือก อรทัย ตัวอย่าง"]'); await p.click('.bulk .btn.primary'); for (const v of ['province', 'v2', 'statement']) await p.check(`dialog.box [value=${v}]`); await yes(p);
   await p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(s.user(s.cms, 'orathai@example.com').sites, 'province,v2,statement'); ok('ตั้งสิทธิ์เว็บหลายคนพร้อมกัน');
   const live = s.w.github[s.LIVE + 'site-status-maesariang-v2.json'];
-  await go(p, 'tabs'); await p.click('.tabs button:nth-child(2)'); await p.check('[name="v2:monitor"][value=login]', { force: true }); assert.ok(await p.$('.tabrow.changed')); await shot(p, 'desktop-tabs-edited');
+  await go(p, 'tabs'); await p.click('.site-tabs button:nth-child(2)'); await p.check('[name="v2:monitor"][value=login]', { force: true }); assert.ok(await p.$('.tabrow.changed')); await shot(p, 'desktop-tabs-edited');
   await p.click('.savebar .primary'); await yes(p); await toast(p, /ไฟล์ทดลอง/);
   assert.deepEqual(s.status('site-status-maesariang-v2.json', true).login_tabs, ['monitor']); assert.equal(s.w.github[s.LIVE + 'site-status-maesariang-v2.json'], live); ok('ตั้งสิทธิ์แท็บลงไฟล์ทดลอง ไฟล์จริงไม่เปลี่ยน');
   await go(p, 'sites'); assert.equal(await p.$$eval('.locked input, .locked button', (x) => x.length), 0); ok('แม่สะเรียง Version1 แก้ไม่ได้');
@@ -88,7 +90,7 @@ const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'
   s.secrets[W] = (await q.textContent('.qr code')).replace(/ /g, ''); await q.fill('[name=code]', code(W)); await q.click('button[type=submit]'); await q.waitForSelector('.top'); ok('ผู้ดูแลที่ยังไม่ตั้ง 2 ชั้นถูกบังคับให้ตั้งก่อน');
   await go(q, 'users'); assert.equal(await q.$('tbody input'), null); await go(q, 'sites'); assert.equal(await q.$('.savebar'), null); ok('ผู้ตรวจสอบเห็นอย่างเดียว ไม่มีปุ่มแก้');
   const m = await open({ width: 390, height: 844 }); await signIn(m);
-  for (const r of ROUTES) { await go(m, r); assert.ok(await wide(m) <= 0, r + ' ล้นจอมือถือ'); if (['overview', 'users', 'tabs', 'sites', 'staff', 'webs', 'menu'].includes(r)) await shot(m, 'mobile-' + (r === 'menu' ? 'menu-edit' : r)); }
+  for (const r of ROUTES) { await go(m, r); assert.ok(await wide(m) <= 0, r + ' ล้นจอมือถือ'); if (['overview', 'users', 'hub', 'tabs', 'sites', 'staff', 'webs', 'menu'].includes(r)) await shot(m, 'mobile-' + (r === 'menu' ? 'menu-edit' : r)); }
   await m.click('.menu'); await m.waitForTimeout(300); await shot(m, 'mobile-menu'); ok('มือถือ 390 ไม่ล้นจอ และเมนูเปิดได้');
   assert.deepEqual(errors, []); ok('ไม่มีข้อผิดพลาดในคอนโซล');
   s.admin(own, 'admin.users.role', { email: W, role: 'site_admin' });
