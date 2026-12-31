@@ -1,3 +1,4 @@
+import { ICON_GROUPS } from './icons.js';
 /* ชิ้นส่วนหน้าจอ: สร้างด้วย textContent เท่านั้น ข้อมูลผู้ใช้จึงแทรก HTML ไม่ได้ */
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -16,6 +17,7 @@ export function h(tag, attrs, ...kids) {
 const FA = { chart: 'f200', users: 'f0c0', clock: 'f4fd', shield: 'f505', globe: 'f0ac', tabs: 'f0db', heart: 'f21e', money: 'f571', history: 'f1da', lock: 'f3ed', move: 'f362', me: 'f2bd',
   menu: 'f0c9', grip: 'f58e', plus: '2b', chevron: 'f078', eyeOff: 'f070', folder: 'f07b', code: 'f121', box: 'f187', grid: 'f009', table: 'f0ce', paste: 'f0ea', star: 'f005', book: 'f02d', flag: 'f024', calendar: 'f133', line: 'f201', bars: 'f080', clipboard: 'f328', gear: 'f013', steth: 'f0f1', pills: 'f484', syringe: 'f48e', baby: 'f77c', tooth: 'f5c9', ambulance: 'f0f9', building: 'f1ad', home: 'f015', bell: 'f0f3', comment: 'f075', video: 'f03d', school: 'f549', laptop: 'f109', crown: 'f521', pen: 'f304', userAdd: 'f234', refresh: 'f2f1', out: 'f2f5', link: 'f35d', check: 'f00c', x: 'f00d', trash: 'f2ed', key: 'f084', phone: 'f3cf', unlock: 'f09c', search: 'f002', eye: 'f06e', warn: 'f071', info: 'f05a',
   ok: 'f058', user: 'f007', userOk: 'f4fc', userLock: 'f502', ban: 'f05e', save: 'f0c7', undo: 'f0e2', down: 'f019', collapse: 'f100', mail: 'f0e0', scale: 'f24e', db: 'f1c0', play: 'f04b', pause: 'f04c', hospital: 'f0f8', map: 'f279', file: 'f570', next: 'f054', flask: 'f0c3', copy: 'f0c5', compare: 'f0ec', list: 'f03a' };
+for (const [, , list] of ICON_GROUPS) for (const [n, code] of list) FA[n] = code;
 export const icon = (name) => h('i', { class: 'fa', 'aria-hidden': 'true' }, String.fromCharCode(parseInt(FA[name] || FA.list, 16)));
 export const tile = (name, color) => h('span', { class: 'tile t-' + color }, icon(name));
 
@@ -68,15 +70,30 @@ export function toggle(label, checked, onchange, disabled) {
 }
 
 /* ไอคอนและสีที่เลือกใช้กับเว็บและเมนูได้ */
-export const ICONS = ['globe', 'chart', 'line', 'bars', 'map', 'hospital', 'steth', 'heart', 'pills', 'syringe', 'baby', 'tooth', 'ambulance', 'money', 'users', 'user', 'building', 'school', 'home', 'calendar', 'clipboard', 'file', 'book', 'db', 'list', 'tabs', 'folder', 'link', 'star', 'flag', 'bell', 'comment', 'video', 'laptop', 'gear', 'shield'];
 export const COLORS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal', 'gray'];
 /** ตัวเลือกไอคอนและสี คืน {node, value()} */
+const iconLabel = (name) => { for (const [, , list] of ICON_GROUPS) for (const [n, , th] of list) if (n === name) return th; return name; };
+/** เลือกสีและไอคอน: ไอคอนแบ่งเป็นหมวด กดหมวดเพื่อดูเฉพาะหมวดนั้น หรือพิมพ์ค้นหาไทย/อังกฤษ */
 export function lookPicker(ic, color) {
-  let now = [ic, color];
-  const node = h('div', { class: 'look' });
-  const draw = () => node.replaceChildren(
-    h('div', { class: 'swatches', role: 'group', 'aria-label': 'สี' }, COLORS.map((c) => h('button', { type: 'button', class: 'swatch t-' + c, 'aria-label': 'สี ' + c, 'aria-pressed': String(c === now[1]), onclick: () => { now = [now[0], c]; draw(); } }))),
-    h('div', { class: 'icons', role: 'group', 'aria-label': 'ไอคอน' }, ICONS.map((i) => h('button', { type: 'button', 'aria-label': 'ไอคอน ' + i, 'aria-pressed': String(i === now[0]), onclick: () => { now = [i, now[1]]; draw(); } }, tile(i, i === now[0] ? now[1] : 'gray')))));
+  let now = [ic, color], group = '';
+  const swatches = COLORS.map((c) => h('button', { type: 'button', class: 'swatch t-' + c, 'data-v': c, 'aria-label': 'สี ' + c, onclick: () => { now[1] = c; mark(); } }));
+  const show = h('div', { class: 'look-now' }), box = h('div', { class: 'icon-box', tabindex: '0', role: 'group', 'aria-label': 'ไอคอน' });
+  const find = h('input', { type: 'search', 'aria-label': 'ค้นหาไอคอน', placeholder: 'ค้นหาไอคอน เช่น เงิน วัคซีน รถ', autocomplete: 'off', oninput: () => { group = ''; draw(); }, onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); } });
+  const groups = [['', 'ทั้งหมด', 'grid'], ...ICON_GROUPS.map(([t, face]) => [t, t, face])].map(([v, t, face]) => h('button', { type: 'button', 'data-v': v, onclick: () => { group = v; find.value = ''; draw(); } }, icon(face), h('span', {}, t)));
+  const press = (b, on) => b.setAttribute('aria-pressed', String(on));
+  const mark = () => {
+    swatches.forEach((b) => press(b, b.dataset.v === now[1]));
+    box.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === now[0]; press(b, on); b.firstChild.className = 'tile t-' + (on ? now[1] : 'gray'); });
+    show.replaceChildren(tile(...now), h('span', {}, h('small', {}, 'ที่เลือกไว้'), h('b', {}, iconLabel(now[0]))));
+  };
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    const list = ICON_GROUPS.filter(([t]) => !group || t === group).map(([t, , l]) => [t, l.filter(([n, , th]) => !q || (n + ' ' + th + ' ' + t).toLowerCase().includes(q))]).filter(([, l]) => l.length);
+    groups.forEach((b) => press(b, b.dataset.v === group));
+    box.replaceChildren(...(list.length ? list.flatMap(([t, l]) => [h('h4', {}, t), h('div', { class: 'icons' }, l.map(([n, , th]) => h('button', { type: 'button', 'data-v': n, title: th, 'aria-label': 'ไอคอน ' + th, onclick: () => { now[0] = n; mark(); } }, tile(n, 'gray'))))]) : [h('p', { class: 'note' }, 'ไม่พบไอคอนที่ค้นหา ลองคำอื่น')]));
+    box.scrollTop = 0; mark();
+  };
+  const node = h('div', { class: 'look' }, h('div', { class: 'look-top' }, show, h('div', { class: 'swatches', role: 'group', 'aria-label': 'สี' }, swatches)), find, h('div', { class: 'icon-groups', role: 'group', 'aria-label': 'หมวดไอคอน' }, groups), box);
   draw();
   return { node, value: () => ({ icon: now[0], color: now[1] }) };
 }
