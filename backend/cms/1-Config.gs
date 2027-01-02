@@ -8,7 +8,7 @@
  *   MODE               parallel (คู่ขนาน) | live (ใช้จริง) | frozen (หยุดรับการแก้ไขชั่วคราว)
  */
 var APP_NAME = 'Dashboard HEALTH CHECKUP 2570 อำเภอแม่สะเรียง'; // ชื่อในอีเมล คงตามระบบเดิม
-var CMS_VERSION = '1.1.0';
+var CMS_VERSION = '1.2.0';
 var DEFAULTS = {
   CMS_WEB_URL: 'https://cms-v1.datamindsets.net/',
   STATUS_REPO: 'tvpwork-dotcom/health-checkup-2570',
