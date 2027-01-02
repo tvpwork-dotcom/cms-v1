@@ -172,6 +172,7 @@ function webState_(q, me) {
       var users = rows_('USERS'); // เพิ่มรหัสเดิมกลับมาภายหลัง สิทธิ์เก่าต้องไม่ตามมา
       users.forEach(function (u) { if (u.webs && u.webs !== '*') u.webs = u.webs.split(',').filter(function (k) { return ids.indexOf(k) < 0; }).join(','); });
       write_('USERS', users);
+      dropContent_(ids);
     } else rows.forEach(function (r) { if (ids.indexOf(r.id) >= 0) { r.state = what === 'archive' ? 'archived' : 'active'; r.updated_at = stamp_(); } });
     saveWebs_(rows);
     audit_(me.email, 'web_' + what, '', ids.length === 1 && what !== 'delete' ? ids[0] : '', names);

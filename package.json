@@ -1,12 +1,13 @@
 {
   "name": "cms-v1",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "ระบบหลังบ้านกลาง (CMS) เว็บ Dashboard สุขภาพ",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:ui": "node tests/ui/ui-test.js",
     "test:connect": "node tests/ui/connect-test.js",
+    "test:content": "node tests/ui/content-test.js",
     "demo": "node tests/ui/server.js",
     "build": "node tools/build-gas.js && node tools/build-connect.js"
   },

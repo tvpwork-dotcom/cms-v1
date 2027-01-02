@@ -32,4 +32,6 @@ window.CMS = { ready: window.MSTabs, login: function () { return window.MSAuth &
   tabs: function (map) { return window.MSTabs.then(function (t) { var need = []; Object.keys(map).forEach(function (k) { if (t.has(k)) map[k].hidden = true; else if (t.needsLogin(k)) need.push(k); }); return need; }); } };
 })();
 `.replace('__API__', () => (fs.readFileSync(path.join(out, 'config.js'), 'utf8').match(/apiUrl: '([^']*)'/) || [])[1] || ''));
-console.log('frontend/connect.js');
+const api = (fs.readFileSync(path.join(out, 'config.js'), 'utf8').match(/apiUrl: '([^']*)'/) || [])[1] || '';
+fs.writeFileSync(path.join(out, 'content.js'), read('content.js').replace('__API__', () => api));
+console.log('frontend/connect.js frontend/content.js');

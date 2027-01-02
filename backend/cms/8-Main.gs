@@ -1,6 +1,6 @@
 /* ---------- จุดรับคำขอ ---------- */
 /* ระหว่างหยุดรับการแก้ไข ใช้ได้เฉพาะคำสั่งเหล่านี้ */
-var FROZEN_OK = ['ping', 'whoami', 'logout', 'admin.boot'];
+var FROZEN_OK = ['ping', 'whoami', 'logout', 'admin.boot', 'content', 'content.file'];
 
 function doGet() {
   return HtmlService.createHtmlOutput('<meta charset="utf-8"><p style="font:16px sans-serif">ระบบบริหารจัดการกลาง เปิดที่ <a target="_top" href="' + setting_('CMS_WEB_URL') + '">' + setting_('CMS_WEB_URL') + '</a></p>').setTitle('CMS-v1');
@@ -22,7 +22,8 @@ function doPost(e) {
   memo_ = {}; conf_ = null;
   try {
     var body = e && e.postData && e.postData.contents;
-    if (!body || body.length > 60000) throw new Error('bad request');
+    var max = /^\{"action":"admin\.content\.upload"/.test(body || '') ? 14200000 : 60000; // ไฟล์ 10 MB เป็น base64
+    if (!body || body.length > max) throw new Error('bad request');
     out = handle_(JSON.parse(body), body.length);
   } catch (err) {
     if (!(err && err.user)) console.error(err && err.message);

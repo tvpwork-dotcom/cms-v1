@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cms-v1.datamindsets.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src https://health-checkup-mhs70.datamindsets.net https://raw.githubusercontent.com https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'self'">
+<script src="https://cms-v1.datamindsets.net/connect.js" data-site="[รหัสเว็บ]" data-title="[ชื่อเว็บ]"></script>
+<script src="https://cms-v1.datamindsets.net/content.js" data-site="[รหัสเว็บ]"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[ชื่อเว็บ]</title>
+<meta name="description" content="[คำอธิบายหน่วยงานหนึ่งประโยค]">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">ข้ามไปเนื้อหา</a>
+<header class="top">
+  <a class="brand" href="#home"><i class="fa-solid fa-hospital" aria-hidden="true"></i><span><b>[ชื่อเว็บ]</b><small>[หน่วยงานต้นสังกัด]</small></span></a>
+  <div class="toolbar"></div>
+  <nav aria-label="เมนูหลัก">
+    <a href="#home" data-tab="home">หน้าแรก</a>
+    <a href="#about" data-tab="about">เกี่ยวกับหน่วยงาน</a>
+    <a href="#news" data-tab="news">ข่าวประกาศ</a>
+    <a href="#downloads" data-tab="downloads">ดาวน์โหลด</a>
+    <a href="#links" data-tab="links">ลิงก์หน่วยงาน</a>
+    <a href="#contact" data-tab="contact">ติดต่อเรา</a>
+  </nav>
+</header>
+<main id="main" tabindex="-1"></main>
+<template id="t-home">
+  <section class="hero"><h1>[ชื่อเว็บ]</h1><p>[ข้อความต้อนรับสั้น ๆ]</p></section>
+  <section data-need="news"><div class="bar"><h2>ข่าวล่าสุด</h2><a href="#news">ดูทั้งหมด</a></div><div data-show="news" data-limit="3"></div></section>
+  <section data-need="downloads"><div class="bar"><h2>เอกสารดาวน์โหลด</h2><a href="#downloads">ดูทั้งหมด</a></div><div data-show="file" data-limit="5"></div></section>
+  <section data-need="links"><div class="bar"><h2>ลิงก์หน่วยงาน</h2><a href="#links">ดูทั้งหมด</a></div><div data-show="link" data-limit="6"></div></section>
+</template>
+<template id="t-about"><h1>เกี่ยวกับหน่วยงาน</h1><div data-show="info"></div></template>
+<template id="t-news"><h1>ข่าวประกาศ</h1><div data-show="news"></div></template>
+<template id="t-downloads"><h1>ดาวน์โหลด</h1><div data-show="file"></div></template>
+<template id="t-links"><h1>ลิงก์หน่วยงาน</h1><div data-show="link"></div></template>
+<template id="t-contact"><h1>ติดต่อเรา</h1><address class="box">[ที่อยู่]<br>โทร [เบอร์หน่วยงาน]<br>เวลาทำการ [วันและเวลา]</address></template>
+<footer>[ชื่อหน่วยงาน] · พัฒนาโดย [ชื่อทีม]</footer>
+</body>
+</html>
